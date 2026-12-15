@@ -1,0 +1,1337 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Ink</title>
+<style>
+  /* palette sampled from Notewise 4.0 dark-theme screenshots */
+  :root {
+    --bg:#000; --surround:#202020; --pill:#26292e; --pill-b:#36383e; --fg:#e8e8ea; --dim:#7d7e83; --acc:#6d9cf6;
+    --acc-bg:#253557; --tool-on:#234a71; --sheet:#1e1f23; --btn:#26292e; --card-b:#494a4f; --card:#303646;
+    --ui:.8; --serif: Georgia, 'Noto Serif', serif;
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:16px system-ui, Roboto, sans-serif; overflow:hidden; }
+  button { background:none; border:0; color:inherit; font:inherit; cursor:pointer; }
+  svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .view { position:absolute; inset:0; }
+  [hidden] { display:none !important; }
+  /* UI chrome is scaled as a unit; the writing canvas is never inside a zoomed element */
+  #home > *, .pill, .sheet, #fab, #settings > * { zoom:var(--ui); }
+
+  /* ---------- home ---------- */
+  #home { overflow-y:auto; padding:0 28px 140px;
+          background:radial-gradient(ellipse 60% 170px at 50% 0, #1c2939 0, transparent 100%) no-repeat, var(--bg); }
+  #home header { position:relative; padding-top:112px; }
+  #home h1 { font:600 clamp(34px, 5vw, 50px)/1.1 var(--serif); margin:0; letter-spacing:-.01em; color:#ececef; }
+  #home .sub { color:var(--dim); margin:12px 0 0; font-size:18px; letter-spacing:.01em; }
+  #hometop { position:absolute; top:44px; right:0; display:flex; gap:10px; }
+  #syncpill { display:flex; align-items:center; gap:10px; padding:14px 20px;
+              border:1px solid var(--pill-b); border-radius:32px; background:#16171a; color:var(--dim); font-size:14px; }
+  #syncpill .dot { width:9px; height:9px; border-radius:50%; background:#4cd964; }
+  #syncpill.off .dot { background:#f0883e; }
+  #b-settings { width:52px; height:52px; border:1px solid var(--pill-b); border-radius:50%; background:#16171a; display:grid; place-items:center; color:#c8c8cc; }
+  .tabs { display:flex; align-items:center; gap:6px; margin:34px 0 22px; min-height:60px; }
+  .tab { padding:14px 30px; border-radius:30px; font-size:18px; color:#e2e2e6; }
+  .tab.on { background:var(--acc-bg); color:var(--acc); }
+  .crumb { display:flex; align-items:center; gap:22px; font-size:20px; padding-left:18px; }
+  .crumb .here { color:var(--acc); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap:20px 40px; }
+  .card { display:flex; gap:22px; align-items:flex-start; position:relative; }
+  .thumb { flex:none; width:172px; height:172px; border-radius:18px; border:1.5px solid var(--card-b);
+           background:#050505 center top/cover no-repeat; overflow:hidden; }
+  .thumb.folder { background:linear-gradient(#5c83c8, #6e9cf4); border-color:#6e9cf4; position:relative; }
+  .thumb.folder::before { content:''; position:absolute; left:17px; right:17px; top:30px; bottom:26px; border-radius:18px;
+           background:#101114 var(--prev, none) center top/cover; box-shadow:0 -3px 0 #2e4267; }
+  .thumb.folder::after { content:''; position:absolute; left:17px; right:17px; top:86px; bottom:26px; border-radius:0 0 18px 18px;
+           background:linear-gradient(#2e426700, #4f78cc); }
+  .meta { flex:1; min-width:0; padding-top:24px; text-align:left; }
+  .meta .when { color:#a3a4a9; font-size:17px; }
+  .meta .name { font-size:19px; margin-top:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#ececef; }
+  .meta .name .dirty { color:var(--acc); }
+  .card .more { position:absolute; right:0; top:62px; padding:10px; color:#c8c8cc; }
+  .empty { color:var(--dim); padding:40px 0; }
+  #fab { position:fixed; right:28px; bottom:28px; width:82px; height:82px; border-radius:50%; background:var(--acc); color:#fff;
+         box-shadow:0 6px 24px #0008; display:grid; place-items:center; z-index:5; }
+  #fab svg { width:34px; height:34px; stroke-width:2.2; }
+
+  /* ---------- sheets, panels, controls ---------- */
+  #scrim { position:fixed; inset:0; z-index:8; background:#0006; }
+  #scrim.clear { background:transparent; }
+  .sheet { position:fixed; z-index:9; background:var(--sheet); border-radius:26px; padding:22px 26px; box-shadow:0 10px 40px #000a;
+           max-height:calc(100vh / var(--ui) - 40px); overflow-y:auto; }
+  .sheet .hd { display:flex; align-items:center; justify-content:center; position:relative; min-height:48px; margin-bottom:10px; }
+  .sheet .hd h3 { margin:0; font-weight:500; font-size:22px; }
+  .sheet .hd .x { position:absolute; right:-6px; width:48px; height:48px; border-radius:50%; background:#2e3035; display:grid; place-items:center; color:#cfd0d4; }
+  .newsheet .x { position:absolute; right:26px; top:20px; width:60px; height:60px; border:1px solid #4a4b50; border-radius:50%; display:grid; place-items:center; }
+  .newsheet h3 { text-align:center; margin:14px 0 30px; font-weight:500; font-size:22px; }
+  .bigbtns { display:grid; grid-template-columns:1fr 1fr; gap:22px; }
+  .bigbtn { background:var(--btn); border-radius:24px; padding:36px 10px; color:var(--acc); font-size:23px; display:flex; flex-direction:column; align-items:center; gap:16px; }
+  .bigbtn svg { width:42px; height:42px; stroke-width:1.6; }
+  .menu { min-width:330px; padding:14px 0; }
+  .menu > button { display:flex; align-items:center; gap:20px; width:100%; text-align:left; padding:17px 30px; font-size:18px; }
+  .menu > button.danger { color:#ff6b6b; }
+  .menu .info { display:flex; gap:18px; padding:6px 26px 18px; }
+  .menu .info .pv { width:100px; height:74px; border-radius:10px; background:#000 center top/cover; border:1px solid #333; flex:none; }
+  .menu .info .tx { color:#a3a4a9; font-size:14px; line-height:1.5; }
+  .menu .info b { color:var(--fg); font-size:19px; font-weight:500; display:block; margin-bottom:2px; }
+  .tiles { display:flex; gap:12px; padding:0 22px 14px; border-bottom:1px solid #2e3035; margin-bottom:8px; }
+  .tiles button { flex:1; min-width:96px; background:var(--acc-bg); border-radius:16px; padding:18px 6px; display:flex; flex-direction:column; align-items:center; gap:10px; color:#dfe7ff; font-size:15px; }
+  .dialog { left:50%; top:24%; transform:translateX(-50%); width:min(540px, calc(100vw / var(--ui) - 40px)); }
+  .dialog.wide { top:5%; width:min(820px, calc(100vw / var(--ui) - 40px)); }
+  .dialog input[type=text] { width:100%; font:inherit; font-size:19px; color:var(--fg); background:#121316; border:1px solid #44464c; border-radius:14px; padding:15px 16px; outline:none; }
+  .dialog input[type=text]:focus { border-color:var(--acc); }
+  .err { color:#ff6b6b; font-size:14px; min-height:20px; margin-top:8px; }
+  .row { display:flex; justify-content:flex-end; gap:10px; margin-top:8px; }
+  .row button { padding:13px 24px; border-radius:24px; font-size:17px; }
+  .row .ok, .primary { background:var(--acc); color:#0d2b73; font-weight:500; }
+  .panel { width:430px; }
+  .preview { height:130px; border-radius:14px; background:radial-gradient(#ffffff14 1px, transparent 1.5px) 0 0/34px 34px; margin-bottom:14px; }
+  .seg { display:flex; gap:10px; margin:6px 0 14px; }
+  .seg button { flex:1; border:1.5px solid #3a3c42; border-radius:18px; padding:14px 6px; display:flex; flex-direction:column; align-items:center; gap:8px; font-size:15px; }
+  .seg button.on { border-color:var(--acc); background:var(--acc-bg); color:var(--acc); }
+  .field { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:12px 0; font-size:17px; color:#dcdce0; }
+  .field small { display:block; color:#a3a4a9; font-size:13px; margin-top:3px; }
+  .chip { background:#2a2c31; border-radius:18px; padding:8px 20px; min-width:64px; text-align:center; }
+  .slider { display:flex; align-items:center; gap:14px; padding:4px 0 10px; }
+  .slider button { width:40px; height:40px; display:grid; place-items:center; }
+  input[type=range] { flex:1; accent-color:var(--acc); height:28px; }
+  hr.div { border:0; border-top:1px solid #2e3035; margin:10px 0; }
+  .switch { width:62px; height:36px; border-radius:20px; border:2px solid #8b8f99; background:#3f4553; position:relative; flex:none; }
+  .switch::after { content:''; position:absolute; top:5px; left:6px; width:22px; height:22px; border-radius:50%; background:#8b8f99; transition:left .15s; }
+  .switch.on { background:#6d9cf8; border-color:#6d9cf8; }
+  .switch.on::after { left:28px; background:#0e2b71; }
+  .swatches { display:flex; flex-wrap:wrap; gap:14px; padding:8px 0; align-items:center; }
+  .swatches .sw { width:38px; height:38px; border-radius:50%; border:1px solid #0006; }
+  .swatches .sw.on { outline:2px solid #fff; outline-offset:3px; }
+  .custom { position:relative; width:38px; height:38px; border-radius:50%; background:conic-gradient(red, yellow, lime, cyan, blue, magenta, red); overflow:hidden; }
+  .custom input { position:absolute; inset:0; opacity:0; width:100%; height:100%; }
+  .radio { display:flex; align-items:center; gap:14px; padding:10px 0; font-size:17px; }
+  .radio i { width:26px; height:26px; border-radius:50%; border:2px solid #6d9cf8; display:grid; place-items:center; }
+  .radio.on i::after { content:''; width:14px; height:14px; border-radius:50%; background:#6d9cf8; }
+  .group { background:var(--card); border-radius:20px; padding:16px 22px; margin-bottom:16px; }
+  .group h4 { display:flex; align-items:center; gap:12px; margin:4px 0 8px; font-size:18px; font-weight:500; }
+  .tpls { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:18px; margin-top:14px; }
+  .tpls button { display:flex; flex-direction:column; align-items:center; gap:10px; font-size:15px; }
+  .tpls canvas { width:100%; aspect-ratio:1/1.414; border-radius:10px; border:2px solid transparent; }
+  .tpls button.on canvas { border-color:var(--acc); } .tpls button.on { color:var(--acc); }
+  .papers { display:flex; gap:16px; justify-content:center; margin:6px 0 14px; }
+  .papers button { width:56px; height:56px; border-radius:50%; border:1px solid #555; }
+  .papers button.on { outline:2px solid var(--acc); outline-offset:3px; }
+  .pages { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:18px; }
+  .pages .pg { position:relative; display:flex; flex-direction:column; align-items:center; gap:8px; font-size:15px; }
+  .pages canvas, .pages .add { width:100%; aspect-ratio:1/1.414; border-radius:10px; border:1.5px solid var(--card-b); }
+  .pages .add { display:grid; place-items:center; color:var(--acc); border-style:dashed; }
+  .pages .del { position:absolute; top:6px; right:6px; width:34px; height:34px; border-radius:50%; background:#000a; display:grid; place-items:center; }
+
+  /* ---------- editor ---------- */
+  #editor { background:var(--surround); }
+  #scroller { position:absolute; inset:0; overflow:hidden; }
+  #page { position:relative; margin:0 auto; will-change:transform; }
+  #page canvas { position:absolute; left:0; top:0; width:100%; height:100%; }
+  canvas#ink { touch-action:none; }
+  canvas#over { pointer-events:none; }
+  .pill { position:fixed; z-index:4; display:flex; align-items:center; gap:4px; padding:6px 8px; background:var(--pill);
+          border:1px solid var(--pill-b); border-radius:38px; box-shadow:0 4px 18px #0007; }
+  .pill button { width:58px; height:58px; border-radius:50%; display:grid; place-items:center; color:#dcdce0; flex:none; }
+  .pill button.on { background:var(--tool-on); color:#e4eeff; }
+  .pill button:disabled { color:#55575c; }
+  .pill .sep { width:1px; height:32px; background:#4a4b50; margin:0 8px; flex:none; }
+  #tl { top:16px; left:16px; }
+  #tools { top:16px; left:50%; transform:translateX(-50%); }
+  #tr { top:16px; right:16px; }
+  #hist { top:98px; left:16px; }
+  #opts { top:98px; left:50%; transform:translateX(-50%); }
+  #nav { top:98px; right:16px; flex-direction:column; padding:4px; gap:0; }
+  #nav button { width:44px; height:40px; }
+  .compact #tools, .compact #opts, .compact #hist, .compact #nav { display:none; }
+  #opts .sw { width:40px; height:40px; border-radius:50%; margin:0 7px; flex:none; }
+  #opts .sw.on { outline:2px solid #fff; outline-offset:4px; }
+  #opts .th { width:62px; border-radius:20px; }
+  #opts .th i { display:block; width:38px; background:#dcdce0; border-radius:3px; margin:auto; }
+  #opts .th.on { background:#3a3d44; }
+  #opts .custom { margin:0 7px; }
+  #pager { left:16px; bottom:16px; padding:10px 24px; gap:20px; font-size:18px; }
+  #pager .frac { display:flex; flex-direction:column; align-items:center; line-height:1.15; }
+  #pager .frac hr { width:28px; border:0; border-top:1px solid #8a8b90; margin:3px 0; }
+  #pager .st { color:var(--dim); font-size:14px; border-left:1px solid #4a4b50; padding-left:20px; min-width:20px; }
+
+  /* ---------- settings ---------- */
+  #settings { background:#000; overflow-y:auto; }
+  #settings .top { position:sticky; top:0; z-index:2; background:#000; display:flex; align-items:center; justify-content:center; height:92px; }
+  #settings .top button { position:absolute; left:24px; width:52px; height:52px; display:grid; place-items:center; }
+  #settings .top h2 { font-weight:400; font-size:24px; margin:0; }
+  #settings .body { max-width:900px; margin:0 auto; padding:10px 24px 80px; }
+  #settings .group { padding:24px 34px; border-radius:22px; margin-bottom:24px; }
+  #settings .group h3 { font-size:30px; margin:0 0 10px; }
+  #settings .field { font-size:19px; padding:16px 0; }
+  #settings .field small { font-size:15px; }
+  #settings .link { color:var(--acc); }
+</style>
+</head>
+<body>
+<!-- toolbar icons: vector drawables from the Notewise 4.0.4 APK (personal use) -->
+<svg style="display:none"><defs>
+  <symbol id="i-home" viewBox="0 0 24.000000 24.000000"><path d="M4.5,11.824C4.5,11.303 4.728,10.807 5.123,10.468L10.924,5.496C11.593,4.923 12.579,4.923 13.248,5.496L19.049,10.468C19.444,10.807 19.672,11.303 19.672,11.824V17.887C19.672,18.873 18.873,19.672 17.887,19.672H6.285C5.299,19.672 4.5,18.873 4.5,17.887V11.824Z" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.855,14.317C9.855,13.824 10.255,13.424 10.748,13.424H13.425C13.918,13.424 14.317,13.824 14.317,14.317L14.317,19.671H9.855L9.855,14.317Z" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pages" viewBox="0 0 55.000000 55.000000"><path d="M12,9.75L22.823,9.75A2.25,2.25 0,0 1,25.073 12L25.073,22.823A2.25,2.25 0,0 1,22.823 25.073L12,25.073A2.25,2.25 0,0 1,9.75 22.823L9.75,12A2.25,2.25 0,0 1,12 9.75z" fill="none" stroke="currentColor" stroke-width="3.500000" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M33.176,9.75L44,9.75A2.25,2.25 0,0 1,46.25 12L46.25,22.823A2.25,2.25 0,0 1,44 25.073L33.176,25.073A2.25,2.25 0,0 1,30.927 22.823L30.927,12A2.25,2.25 0,0 1,33.176 9.75z" fill="none" stroke="currentColor" stroke-width="3.500000" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M33.176,30.927H44C45.243,30.927 46.25,31.934 46.25,33.176V44C46.25,45.243 45.243,46.25 44,46.25H33.176C31.934,46.25 30.927,45.243 30.927,44V33.176C30.927,31.934 31.934,30.927 33.176,30.927Z" fill="none" stroke="currentColor" stroke-width="3.500000" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M12,30.927L22.823,30.927A2.25,2.25 0,0 1,25.073 33.176L25.073,44A2.25,2.25 0,0 1,22.823 46.25L12,46.25A2.25,2.25 0,0 1,9.75 44L9.75,33.176A2.25,2.25 0,0 1,12 30.927z" fill="none" stroke="currentColor" stroke-width="3.500000" stroke-linecap="butt" stroke-linejoin="miter"/></symbol>
+  <symbol id="i-updown" viewBox="0 0 960.000000 960.000000"><path stroke="none" d="M480,880L240,640L297,583L480,766L663,583L720,640L480,880ZM298,376L240,320L480,80L720,320L662,376L480,194L298,376Z" fill="currentColor"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24.000000 24.000000"><path d="M16,13.5L12,9.5L8,13.5" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24.000000 24.000000"><path d="M16,10.5L12,14.5L8,10.5" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24.000000 24.000000"><path d="M8.418,19.357L19.738,8.036C20.435,7.34 20.435,6.21 19.738,5.513L18.487,4.262C17.79,3.565 16.66,3.565 15.964,4.262L4.643,15.582" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.016,18.096L3.716,19.299C3.567,19.894 4.106,20.433 4.701,20.284L5.904,19.984L8.42,19.354C8.42,19.354 9.482,18.096 7.693,16.307C5.904,14.518 4.646,15.58 4.646,15.58L4.016,18.096Z" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-hl" viewBox="0 0 24.000000 24.000000"><path d="M16.43,3.45C17.092,2.787 18.167,2.787 18.829,3.45L21.229,5.849C21.892,6.512 21.892,7.586 21.229,8.249L12.231,17.247C11.899,17.579 11.362,17.579 11.031,17.247L7.431,13.648C7.1,13.317 7.1,12.78 7.431,12.448L16.43,3.45Z" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.432,13.651L11.032,17.251L9.832,18.451C9.169,19.113 8.095,19.113 7.432,18.451L6.232,17.251C5.57,16.588 5.57,15.514 6.232,14.851L7.432,13.651Z" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.26,16.951L4.296,17.914C3.873,18.337 4.009,19.053 4.558,19.292L6.23,20.02C6.549,20.159 6.921,20.088 7.168,19.842L7.659,19.35" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-eraser" viewBox="0 0 24.000000 24.000000"><path d="M13.295,4.158C13.934,3.518 14.97,3.518 15.61,4.158L19.84,8.389C20.479,9.029 20.479,10.065 19.84,10.705L12.816,17.731L6.271,11.184L13.295,4.158Z" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.273,11.18L12.818,17.727L10.702,19.843C10.063,20.482 9.027,20.482 8.388,19.843L4.158,15.611C3.518,14.972 3.518,13.935 4.158,13.296L6.273,11.18Z" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-shape" viewBox="0 0 24.000000 24.000000"><g><path d="M10.178,16.122H5.388C4.574,16.122 3.915,15.462 3.915,14.648V8.753C3.915,7.939 4.574,7.28 5.388,7.28H11.283C12.097,7.28 12.757,7.939 12.757,8.753V11.701" fill="none" stroke="currentColor" stroke-width="1.650000" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.319,10.962C13.886,9.98 15.304,9.98 15.871,10.962L20.019,18.146C20.586,19.128 19.877,20.357 18.743,20.357H10.447C9.313,20.357 8.604,19.128 9.171,18.146L13.319,10.962Z" fill="none" stroke="currentColor" stroke-width="1.650000" stroke-linecap="round" stroke-linejoin="round"/><path d="M17.179,12.999C18.579,12.079 19.501,10.51 19.501,8.729C19.501,5.896 17.168,3.6 14.291,3.6C11.925,3.6 9.927,5.153 9.292,7.28" fill="none" stroke="currentColor" stroke-width="1.650000" stroke-linecap="round" stroke-linejoin="round"/></g></symbol>
+  <symbol id="i-circle" viewBox="0 0 28.000000 28.000000"><g><path d="M14,22C18.418,22 22,18.418 22,14C22,9.582 18.418,6 14,6C9.582,6 6,9.582 6,14C6,18.418 9.582,22 14,22Z" fill="none" stroke="currentColor" stroke-width="4.000000" stroke-linecap="butt" stroke-linejoin="round"/></g></symbol>
+  <symbol id="i-tri" viewBox="0 0 28.000000 28.000000"><g><path d="M18,34.362l13.435,9.516l-13.435,9.532l-13.435,-9.532l13.435,-9.516l0,0z" fill="none" stroke="currentColor" stroke-width="4.000000" stroke-linecap="butt" stroke-linejoin="round"/></g><g><path d="M14,9l9,10l-18,0l9,-10l0,0z" fill="none" stroke="currentColor" stroke-width="4.000000" stroke-linecap="butt" stroke-linejoin="round"/></g></symbol>
+  <symbol id="i-rect" viewBox="0 0 28.000000 28.000000"><g><path d="M5.001,9.036l18.003,0l0,9.964l-18.003,0l0,-9.964l0,0z" fill="none" stroke="currentColor" stroke-width="4.000000" stroke-linecap="butt" stroke-linejoin="round"/></g></symbol>
+  <symbol id="i-line" viewBox="0 0 28.000000 28.000000"><path d="M3,14L25,14" fill="none" stroke="currentColor" stroke-width="2.000000" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24.000000 24.000000"><path d="M7.875,17.5H14.25C16.735,17.5 18.75,15.485 18.75,13C18.75,10.515 16.735,8.5 14.25,8.5H5.25M8.25,11.5L5.25,8.5L8.25,5.5" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="miter"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24.000000 24.000000"><path d="M16.125,17.5H9.75C7.265,17.5 5.25,15.485 5.25,13C5.25,10.515 7.265,8.5 9.75,8.5H18.75M15.75,11.5L18.75,8.5L15.75,5.5" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="miter"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24.000000 24.000000"><path stroke="none" d="M20.658,15.564C20.658,13.388 19.899,11.492 19.231,10.519C18.952,10.113 18.699,10.083 18.623,10.093C18.584,10.098 18.549,10.115 18.515,10.153C18.492,10.18 18.462,10.225 18.439,10.297C18.46,10.347 18.475,10.381 18.484,10.403C18.489,10.415 18.492,10.423 18.494,10.429C18.496,10.432 18.496,10.434 18.496,10.436L18.497,10.438C18.633,10.77 18.475,11.15 18.143,11.286C17.811,11.422 17.431,11.263 17.295,10.931L17.294,10.93C17.294,10.929 17.293,10.927 17.292,10.925C17.29,10.92 17.287,10.913 17.282,10.901C17.273,10.879 17.258,10.842 17.235,10.786C17.188,10.674 17.108,10.484 16.979,10.177C16.901,9.993 16.807,9.908 16.74,9.868C16.673,9.828 16.603,9.816 16.537,9.826C16.435,9.842 16.312,9.917 16.251,10.077C16.361,10.34 16.444,10.535 16.501,10.677C16.547,10.79 16.579,10.868 16.599,10.919C16.609,10.944 16.616,10.963 16.621,10.976C16.624,10.982 16.626,10.987 16.627,10.99C16.628,10.992 16.629,10.993 16.629,10.994V10.996C16.758,11.331 16.591,11.707 16.256,11.836C15.963,11.948 15.637,11.834 15.475,11.579L15.415,11.46C15.415,11.458 15.413,11.454 15.411,11.449C15.407,11.439 15.4,11.423 15.391,11.399C15.372,11.352 15.343,11.277 15.298,11.167C15.208,10.947 15.06,10.589 14.827,10.037C14.75,9.854 14.656,9.767 14.589,9.728C14.521,9.687 14.452,9.676 14.386,9.686C14.281,9.703 14.156,9.78 14.097,9.948C14.241,10.352 14.349,10.635 14.448,10.886C14.562,11.172 14.667,11.43 14.787,11.777C14.905,12.116 14.725,12.487 14.386,12.604C14.047,12.722 13.677,12.542 13.559,12.203C13.45,11.888 13.356,11.657 13.241,11.365C13.124,11.072 12.99,10.73 12.808,10.21C12.337,8.866 11.997,7.95 11.753,7.291C11.479,6.55 11.26,6.067 11.039,5.815C10.942,5.705 10.885,5.687 10.866,5.683C10.852,5.679 10.786,5.668 10.631,5.744C10.552,5.783 10.519,5.823 10.495,5.884C10.463,5.966 10.438,6.112 10.456,6.359C10.495,6.867 10.692,7.549 10.966,8.436C11.393,9.821 12.478,13.244 13.099,15.065C13.19,15.333 13.099,15.63 12.871,15.798C12.644,15.966 12.333,15.968 12.104,15.803C11.877,15.639 11.116,15.161 10.087,14.716C9.887,14.629 9.744,14.641 9.653,14.672C9.556,14.705 9.475,14.773 9.423,14.867C9.332,15.032 9.307,15.339 9.678,15.632C10.447,16.239 11.932,17.353 13.131,18.216C13.714,18.635 14.518,19.151 15.416,19.472C16.313,19.792 17.252,19.898 18.147,19.576C19.252,19.178 19.84,18.681 20.176,18.095C20.525,17.486 20.658,16.686 20.658,15.564ZM21.958,15.564C21.958,16.755 21.824,17.833 21.304,18.741C20.771,19.672 19.889,20.331 18.588,20.8C17.315,21.258 16.048,21.076 14.98,20.695C13.913,20.315 12.993,19.718 12.371,19.271C11.161,18.4 9.66,17.275 8.872,16.652C8.03,15.987 7.871,14.993 8.284,14.241C8.699,13.487 9.629,13.101 10.603,13.522C10.86,13.634 11.102,13.747 11.327,13.858C10.737,12.052 10.045,9.861 9.724,8.819C9.463,7.973 9.212,7.14 9.16,6.457C9.134,6.109 9.154,5.74 9.288,5.402C9.432,5.043 9.69,4.757 10.059,4.576C10.402,4.408 10.772,4.331 11.146,4.413C11.516,4.495 11.8,4.713 12.016,4.959C12.421,5.421 12.712,6.135 12.973,6.839C13.139,7.288 13.348,7.86 13.616,8.605C13.791,8.503 13.985,8.434 14.189,8.402C14.698,8.324 15.203,8.49 15.584,8.868C15.803,8.698 16.063,8.585 16.34,8.542C16.874,8.46 17.402,8.647 17.789,9.065C17.978,8.93 18.2,8.838 18.45,8.805C19.159,8.71 19.841,9.113 20.302,9.783C21.114,10.965 21.958,13.117 21.958,15.564Z" fill="currentColor"/><path stroke="none" d="M5.484,3.06C7.188,2.07 9.506,2.526 10.936,4.67C11.135,4.969 11.054,5.372 10.756,5.571C10.457,5.771 10.053,5.689 9.854,5.39C8.765,3.757 7.185,3.575 6.137,4.185C5.317,4.662 4.656,5.734 4.896,7.341C5.563,7.25 6.294,7.416 7.043,7.843C8.056,8.419 8.659,9.16 8.854,9.928C9.049,10.696 8.814,11.469 8.215,11.906C7.603,12.352 6.777,12.332 6.029,11.868C5.317,11.427 4.653,10.584 4.116,9.29C3.987,9.487 3.876,9.727 3.794,10.01C3.411,11.339 3.747,13.289 5.127,14.669C5.381,14.923 5.38,15.335 5.126,15.589C4.873,15.842 4.461,15.842 4.207,15.588C2.485,13.866 2.033,11.423 2.545,9.65C2.748,8.947 3.119,8.301 3.671,7.865C3.226,5.658 4.039,3.9 5.484,3.06ZM6.401,8.973C5.937,8.709 5.555,8.615 5.246,8.618C5.254,8.639 5.262,8.662 5.27,8.683C5.758,9.904 6.301,10.508 6.713,10.764C7.111,11.01 7.351,10.927 7.449,10.856C7.558,10.776 7.678,10.578 7.594,10.248C7.51,9.917 7.203,9.43 6.401,8.973Z" fill="currentColor"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24.000000 24.000000"><path stroke="none" d="M6,10C4.9,10 4,10.9 4,12C4,13.1 4.9,14 6,14C7.1,14 8,13.1 8,12C8,10.9 7.1,10 6,10ZM18,10C16.9,10 16,10.9 16,12C16,13.1 16.9,14 18,14C19.1,14 20,13.1 20,12C20,10.9 19.1,10 18,10ZM12,10C10.9,10 10,10.9 10,12C10,13.1 10.9,14 12,14C13.1,14 14,13.1 14,12C14,10.9 13.1,10 12,10Z" fill="currentColor"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24.000000 24.000000"><path d="M6,12L18,12" fill="none" stroke="currentColor" stroke-width="2.000000" stroke-linecap="round" stroke-linejoin="miter"/><path d="M12,6L12,18" fill="none" stroke="currentColor" stroke-width="2.000000" stroke-linecap="round" stroke-linejoin="miter"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24.000000 24.000000"><path d="M6.25,12.39L17.75,12.39" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="miter"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24.000000 24.000000"><path stroke="none" d="M18.3,5.71c-0.39,-0.39 -1.02,-0.39 -1.41,0L12,10.59 7.11,5.7c-0.39,-0.39 -1.02,-0.39 -1.41,0 -0.39,0.39 -0.39,1.02 0,1.41L10.59,12 5.7,16.89c-0.39,0.39 -0.39,1.02 0,1.41 0.39,0.39 1.02,0.39 1.41,0L12,13.41l4.89,4.89c0.39,0.39 1.02,0.39 1.41,0 0.39,-0.39 0.39,-1.02 0,-1.41L13.41,12l4.89,-4.89c0.38,-0.38 0.38,-1.02 0,-1.4z" fill="currentColor"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24.000000 24.000000"><path stroke="none" d="M19,11H7.83l4.88,-4.88c0.39,-0.39 0.39,-1.03 0,-1.42 -0.39,-0.39 -1.02,-0.39 -1.41,0l-6.59,6.59c-0.39,0.39 -0.39,1.02 0,1.41l6.59,6.59c0.39,0.39 1.02,0.39 1.41,0 0.39,-0.39 0.39,-1.02 0,-1.41L7.83,13H19c0.55,0 1,-0.45 1,-1s-0.45,-1 -1,-1z" fill="currentColor"/></symbol>
+  <symbol id="i-canvas" viewBox="0 0 24.000000 24.000000"><path d="M3.75,4.5L20.25,4.5A1.5,1.5 0,0 1,21.75 6L21.75,18A1.5,1.5 0,0 1,20.25 19.5L3.75,19.5A1.5,1.5 0,0 1,2.25 18L2.25,6A1.5,1.5 0,0 1,3.75 4.5z" fill="none" stroke="currentColor" stroke-width="1.125000" stroke-linecap="round" stroke-linejoin="round"/><path d="M6,12.621C6,9.535 9.6,7.771 11.2,9.534C12.8,11.298 8.8,17.308 7.999,15.44C7.198,13.573 12.667,6.466 15.667,7.628C18.667,8.79 12.4,14.22 13.2,15.984C14,17.748 17.201,14.661 18,11.653" fill="none" stroke="currentColor" stroke-width="1.125000" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24.000000 24.000000"><g><path d="M4.8,7.666C4.8,6.746 5.546,6 6.466,6H9.741C10.298,6 10.819,6.278 11.128,6.742L11.805,7.757C12.114,8.221 12.634,8.5 13.192,8.5H18.133C19.054,8.5 19.8,9.246 19.8,10.166V16.416C19.8,17.337 19.054,18.083 18.133,18.083H6.466C5.546,18.083 4.8,17.337 4.8,16.416V7.666Z" fill="none" stroke="currentColor" stroke-width="1.714290" stroke-linecap="butt" stroke-linejoin="miter"/></g></symbol>
+  <symbol id="i-edit" viewBox="0 0 24.000000 24.000000"><path d="M17.935,5.975L16.521,4.561C15.935,3.975 14.985,3.975 14.399,4.561L6.705,12.255C6.467,12.493 6.316,12.804 6.276,13.139L5.998,15.487C5.931,16.011 6.457,16.591 6.981,16.525L9.364,16.222C9.694,16.181 10.001,16.03 10.236,15.795L17.935,8.096C18.521,7.51 18.521,6.561 17.935,5.975Z" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.133,19.5L5.633,19.5" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="miter"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 960.000000 960.000000"><path stroke="none" d="M280,840Q247,840 223.5,816.5Q200,793 200,760L200,240L160,240L160,160L360,160L360,120L600,120L600,160L800,160L800,240L760,240L760,760Q760,793 736.5,816.5Q713,840 680,840L280,840ZM680,240L280,240L280,760Q280,760 280,760Q280,760 280,760L680,760Q680,760 680,760Q680,760 680,760L680,240ZM360,680L440,680L440,320L360,320L360,680ZM520,680L600,680L600,320L520,320L520,680ZM280,240L280,240L280,760Q280,760 280,760Q280,760 280,760L280,760Q280,760 280,760Q280,760 280,760L280,240Z" fill="currentColor"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24.000000 24.000000"><path d="M10.287,7.892m-3.29,0a3.29,3.29 0,1 1,6.579 0a3.29,3.29 0,1 1,-6.579 0" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.521,13.649L7.733,13.649C5.51,13.649 3.708,15.451 3.708,17.675C3.708,18.404 4.298,18.995 5.027,18.995H12.343" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.326,15.284L20.958,15.284" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="miter"/><path d="M17.608,11.932L17.608,18.563" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="miter"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24.000000 24.000000"><path stroke="none" d="M18,15v3H6v-3H4v3c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2v-3H18zM7,9l1.41,1.41L11,7.83V16h2V7.83l2.59,2.58L17,9l-5,-5L7,9z" fill="currentColor"/></symbol>
+  <symbol id="i-goto" viewBox="0 0 24.000000 24.000000"><path stroke="none" d="M22,12c0,-5.52 -4.48,-10 -10,-10C6.48,2 2,6.48 2,12s4.48,10 10,10C17.52,22 22,17.52 22,12zM4,12c0,-4.42 3.58,-8 8,-8c4.42,0 8,3.58 8,8s-3.58,8 -8,8C7.58,20 4,16.42 4,12zM16,12l-4,4l-1.41,-1.41L12.17,13H8v-2h4.17l-1.59,-1.59L12,8L16,12z" fill="currentColor"/></symbol>
+  <symbol id="i-tpl" viewBox="0 0 55.000000 55.000000"><path stroke="none" d="M29.578,45.362L43.978,45.362C44.971,45.362 45.778,44.372 45.778,43.152C45.778,41.932 44.971,40.942 43.978,40.942L29.578,40.942C28.584,40.942 27.778,41.932 27.778,43.152C27.778,44.372 28.584,45.362 29.578,45.362ZM23.333,34.312C23.333,33.092 22.338,32.101 21.111,32.101L12.222,32.101C10.996,32.101 10,33.092 10,34.312L10,43.152C10,44.372 10.996,45.362 12.222,45.362L21.111,45.362C22.338,45.362 23.333,44.372 23.333,43.152L23.333,34.312ZM14.444,36.522L14.444,40.942L18.889,40.942L18.889,36.522L14.444,36.522ZM29.578,36.522L43.978,36.522C44.971,36.522 45.778,35.532 45.778,34.312C45.778,33.092 44.971,32.101 43.978,32.101L29.578,32.101C28.584,32.101 27.778,33.092 27.778,34.312C27.778,35.532 28.584,36.522 29.578,36.522ZM46,12.21C46,10.99 45.104,10 44,10L12,10C10.896,10 10,10.99 10,12.21L10,25.471C10,26.691 10.896,27.681 12,27.681L44,27.681C45.104,27.681 46,26.691 46,25.471L46,12.21ZM14.444,14.42L14.444,23.261L41.444,23.261L41.444,14.42L14.444,14.42Z" fill="currentColor" fill-rule="evenodd"/></symbol>
+  <symbol id="i-stylus" viewBox="0 0 24.000000 24.000000"><path stroke="none" d="M20.658,15.564C20.658,13.388 19.899,11.492 19.231,10.519C18.952,10.113 18.699,10.083 18.623,10.093C18.584,10.098 18.549,10.115 18.515,10.153C18.492,10.18 18.462,10.225 18.439,10.297C18.46,10.347 18.475,10.381 18.484,10.403C18.489,10.415 18.492,10.423 18.494,10.429C18.496,10.432 18.496,10.434 18.496,10.436L18.497,10.438C18.633,10.77 18.475,11.15 18.143,11.286C17.811,11.422 17.431,11.263 17.295,10.931L17.294,10.93C17.294,10.929 17.293,10.927 17.292,10.925C17.29,10.92 17.287,10.913 17.282,10.901C17.273,10.879 17.258,10.842 17.235,10.786C17.188,10.674 17.108,10.484 16.979,10.177C16.901,9.993 16.807,9.908 16.74,9.868C16.673,9.828 16.603,9.816 16.537,9.826C16.435,9.842 16.312,9.917 16.251,10.077C16.361,10.34 16.444,10.535 16.501,10.677C16.547,10.79 16.579,10.868 16.599,10.919C16.609,10.944 16.616,10.963 16.621,10.976C16.624,10.982 16.626,10.987 16.627,10.99C16.628,10.992 16.629,10.993 16.629,10.994V10.996C16.758,11.331 16.591,11.707 16.256,11.836C15.963,11.948 15.637,11.834 15.475,11.579L15.415,11.46C15.415,11.458 15.413,11.454 15.411,11.449C15.407,11.439 15.4,11.423 15.391,11.399C15.372,11.352 15.343,11.277 15.298,11.167C15.208,10.947 15.06,10.589 14.827,10.037C14.75,9.854 14.656,9.767 14.589,9.728C14.521,9.687 14.452,9.676 14.386,9.686C14.281,9.703 14.156,9.78 14.097,9.948C14.241,10.352 14.349,10.635 14.448,10.886C14.562,11.172 14.667,11.43 14.787,11.777C14.905,12.116 14.725,12.487 14.386,12.604C14.047,12.722 13.677,12.542 13.559,12.203C13.45,11.888 13.356,11.657 13.241,11.365C13.124,11.072 12.99,10.73 12.808,10.21C12.337,8.866 11.997,7.95 11.753,7.291C11.479,6.55 11.26,6.067 11.039,5.815C10.942,5.705 10.885,5.687 10.866,5.683C10.852,5.679 10.786,5.668 10.631,5.744C10.552,5.783 10.519,5.823 10.495,5.884C10.463,5.966 10.438,6.112 10.456,6.359C10.495,6.867 10.692,7.549 10.966,8.436C11.393,9.821 12.478,13.244 13.099,15.065C13.19,15.333 13.099,15.63 12.871,15.798C12.644,15.966 12.333,15.968 12.104,15.803C11.877,15.639 11.116,15.161 10.087,14.716C9.887,14.629 9.744,14.641 9.653,14.672C9.556,14.705 9.475,14.773 9.423,14.867C9.332,15.032 9.307,15.339 9.678,15.632C10.447,16.239 11.932,17.353 13.131,18.216C13.714,18.635 14.518,19.151 15.416,19.472C16.313,19.792 17.252,19.898 18.147,19.576C19.252,19.178 19.84,18.681 20.176,18.095C20.525,17.486 20.658,16.686 20.658,15.564ZM21.958,15.564C21.958,16.755 21.824,17.833 21.304,18.741C20.771,19.672 19.889,20.331 18.588,20.8C17.315,21.258 16.048,21.076 14.98,20.695C13.913,20.315 12.993,19.718 12.371,19.271C11.161,18.4 9.66,17.275 8.872,16.652C8.03,15.987 7.871,14.993 8.284,14.241C8.699,13.487 9.629,13.101 10.603,13.522C10.86,13.634 11.102,13.747 11.327,13.858C10.737,12.052 10.045,9.861 9.724,8.819C9.463,7.973 9.212,7.14 9.16,6.457C9.134,6.109 9.154,5.74 9.288,5.402C9.432,5.043 9.69,4.757 10.059,4.576C10.402,4.408 10.772,4.331 11.146,4.413C11.516,4.495 11.8,4.713 12.016,4.959C12.421,5.421 12.712,6.135 12.973,6.839C13.139,7.288 13.348,7.86 13.616,8.605C13.791,8.503 13.985,8.434 14.189,8.402C14.698,8.324 15.203,8.49 15.584,8.868C15.803,8.698 16.063,8.585 16.34,8.542C16.874,8.46 17.402,8.647 17.789,9.065C17.978,8.93 18.2,8.838 18.45,8.805C19.159,8.71 19.841,9.113 20.302,9.783C21.114,10.965 21.958,13.117 21.958,15.564Z" fill="currentColor"/><path stroke="none" d="M8.367,6.059C8.629,5.856 8.677,5.479 8.475,5.217L6.475,2.633C6.361,2.486 6.186,2.4 6,2.4C5.814,2.4 5.639,2.486 5.525,2.633L3.525,5.217C3.323,5.479 3.371,5.856 3.633,6.059C3.895,6.261 4.272,6.213 4.475,5.951L5.4,4.755V13.245L4.475,12.049C4.272,11.787 3.895,11.739 3.633,11.941C3.371,12.144 3.323,12.521 3.525,12.783L5.525,15.367C5.639,15.514 5.814,15.6 6,15.6C6.186,15.6 6.361,15.514 6.475,15.367L8.475,12.783C8.677,12.521 8.629,12.144 8.367,11.941C8.105,11.739 7.728,11.787 7.525,12.049L6.6,13.245V4.755L7.525,5.951C7.728,6.213 8.105,6.261 8.367,6.059Z" fill="currentColor"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24.000000 24.000000"><path d="M10.714,4.5H13.288C13.941,4.5 14.434,5.009 14.435,5.593C14.435,6.668 15.602,7.267 16.485,6.771C17.046,6.457 17.753,6.652 18.063,7.175L19.351,9.342C19.653,9.852 19.483,10.513 18.935,10.821C18.008,11.341 18.008,12.659 18.935,13.179C19.483,13.486 19.653,14.148 19.351,14.658L18.063,16.825C17.772,17.316 17.132,17.518 16.592,17.282L16.485,17.229L16.316,17.148C15.461,16.81 14.435,17.399 14.435,18.407C14.435,18.991 13.941,19.5 13.288,19.5H10.714C10.06,19.5 9.567,18.991 9.567,18.407C9.567,17.399 8.54,16.809 7.684,17.148L7.516,17.229C6.955,17.543 6.248,17.348 5.937,16.825L4.649,14.659V14.658C4.347,14.148 4.517,13.486 5.065,13.179C5.991,12.659 5.992,11.341 5.065,10.821C4.517,10.513 4.347,9.852 4.649,9.342L5.937,7.175C6.248,6.652 6.955,6.457 7.516,6.771C8.399,7.267 9.567,6.668 9.567,5.593C9.568,5.009 10.06,4.5 10.714,4.5Z" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="butt" stroke-linejoin="round"/><path d="M9.524,11.999C9.524,10.632 10.632,9.524 11.999,9.524C13.366,9.524 14.474,10.632 14.474,11.999C14.474,13.366 13.366,14.474 11.999,14.474C10.632,14.474 9.524,13.366 9.524,11.999Z" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="butt" stroke-linejoin="miter"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24.000000 24.000000"><path d="M20,16L12,16M4,16L7,16" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="miter"/><path d="M4,8.5L12,8.5M20,8.5L17,8.5" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="miter"/><path d="M9.5,16m2.5,0a2.5,2.5 0,1 0,-5 0a2.5,2.5 0,1 0,5 0" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M14.5,8.5m-2.5,0a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="butt" stroke-linejoin="miter"/></symbol>
+  <symbol id="i-broom" viewBox="0 0 24.000000 24.000000"><path d="M15.882,11.416L19.933,7.365C20.476,6.823 20.476,5.944 19.933,5.401C19.391,4.859 18.511,4.859 17.969,5.401L13.918,9.452" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M9.274,10.21C11.35,9.088 13.244,8.533 15.022,10.311C16.653,11.943 15.802,13.855 14.564,15.5C14.311,15.836 14.042,16.16 13.775,16.469C12.583,17.847 10.736,19.599 9.907,20.37C9.66,20.601 9.283,20.615 9.023,20.399C8.483,19.95 7.831,19.362 7.149,18.676C5.56,17.079 3.807,14.951 2.917,12.803C2.739,12.374 3.069,11.923 3.532,11.889C4.968,11.784 7.129,11.437 8.619,10.577C8.839,10.45 9.058,10.327 9.274,10.21ZM9.274,10.21L14.564,15.5M7.149,18.676C8.393,18.168 9.13,17.431 9.867,16.695" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="miter"/><path d="M4.466,15.468C5.202,15.468 6.763,15.116 7.5,14.625" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="miter"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24.000000 24.000000"><path d="M10.5,8L14.5,12L10.5,16" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-pn" viewBox="0 0 24.000000 24.000000"><path d="M11.591,5.885L18.303,12.597M5.993,15.479L5.337,18.851L8.709,18.195L18.303,12.597L19.879,11.02C20.291,10.608 20.291,9.941 19.879,9.529L14.659,4.308C14.247,3.896 13.579,3.896 13.167,4.308L11.591,5.885L5.993,15.479ZM8.709,18.195L5.993,15.479M5.993,15.477L5.336,18.849" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-pb" viewBox="0 0 24.000000 24.000000"><path d="M5.492,16.589L8.432,19.529" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.405,11.84L12.815,16.25M8.405,11.84C7.718,12.134 6.807,12.491 5.515,14.728C4.224,16.965 4.978,18.601 5.516,19.139C6.055,19.677 7.69,20.43 9.926,19.139C12.163,17.848 12.522,16.937 12.815,16.25M8.405,11.84C9.078,10.271 9.949,7.462 12.346,3.842C12.705,3.298 13.471,3.235 13.932,3.695L20.977,10.736C21.438,11.196 21.375,11.963 20.831,12.322C17.208,14.717 14.384,15.578 12.815,16.25" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-pc" viewBox="0 0 24.000000 24.000000"><path d="M16.313,12.745L13.976,18.363L5.102,19.034L5.773,10.16L11.391,7.823M16.313,12.745C16.313,12.745 17.954,14.385 19.545,12.795C19.963,12.377 20.157,11.956 20.218,11.562C20.388,10.455 19.495,9.563 19.495,9.563L14.573,4.641C14.573,4.641 12.932,3 11.341,4.591C9.75,6.182 11.391,7.823 11.391,7.823L16.313,12.745ZM5.102,19.034L9.875,14.261" fill="none" stroke="currentColor" stroke-width="1.500000" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</defs></svg>
+
+<!-- ================= HOME ================= -->
+<section id="home" class="view">
+  <header>
+    <div id="hometop"><div id="syncpill"><span class="dot"></span><span id="synctext">…</span></div>
+      <button id="b-settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button></div>
+    <h1 id="greet">Good evening</h1>
+    <p class="sub" id="subline"></p>
+  </header>
+  <div class="tabs" id="tabs"></div>
+  <div class="grid" id="grid"></div>
+</section>
+<button id="fab" aria-label="New"><svg><use href="#i-plus"/></svg></button>
+
+<!-- ================= EDITOR ================= -->
+<section id="editor" class="view" hidden>
+  <div id="scroller"><div id="page"><canvas id="ink"></canvas><canvas id="over"></canvas></div></div>
+  <div class="pill" id="tl">
+    <button id="b-home" aria-label="Home"><svg><use href="#i-home"/></svg></button>
+    <button id="b-pages" aria-label="Pages"><svg><use href="#i-pages"/></svg></button>
+    <button id="b-compact" aria-label="Hide toolbars"><svg><use href="#i-updown"/></svg></button>
+  </div>
+  <div class="pill" id="tools">
+    <button data-tool="pen" class="on" aria-label="Pen"><svg><use href="#i-pen"/></svg></button>
+    <button data-tool="hl" aria-label="Highlighter"><svg><use href="#i-hl"/></svg></button>
+    <button data-tool="eraser" aria-label="Eraser"><svg><use href="#i-eraser"/></svg></button>
+    <button data-tool="shape" aria-label="Shapes"><svg><use href="#i-shape"/></svg></button>
+  </div>
+  <div class="pill" id="tr">
+    <button id="b-more" aria-label="Note menu"><svg><use href="#i-more"/></svg></button>
+  </div>
+  <div class="pill" id="hist">
+    <button id="b-undo" aria-label="Undo"><svg><use href="#i-undo"/></svg></button>
+    <button id="b-redo" aria-label="Redo"><svg><use href="#i-redo"/></svg></button>
+    <button id="b-finger" aria-label="Draw with finger"><svg><use href="#i-hand"/></svg></button>
+  </div>
+  <div class="pill" id="opts"></div>
+  <div class="pill" id="nav">
+    <button id="b-prev" aria-label="Previous page"><svg><use href="#i-up"/></svg></button>
+    <button id="b-next" aria-label="Next page"><svg><use href="#i-down"/></svg></button>
+  </div>
+  <div class="pill" id="pager"><span class="frac"><span id="pg-cur">1</span><hr><span id="pg-tot">1</span></span><span class="st" id="edstat"></span></div>
+</section>
+
+<!-- ================= SETTINGS ================= -->
+<section id="settings" class="view" hidden>
+  <div class="top"><button id="b-setback" aria-label="Back"><svg><use href="#i-back"/></svg></button><h2>Settings</h2></div>
+  <div class="body" id="setbody"></div>
+</section>
+
+<div id="scrim" hidden></div>
+<div id="sheet" class="sheet" hidden></div>
+
+<script type="module">
+// Strokes are stored in page units (page width = 1000) so a note drawn on the
+// tablet renders the same on the laptop and in server.py's PNG render.
+const PAGE_W = 1000, PAGE_H = 1414, SURROUND = '#202020';
+const $ = id => document.getElementById(id);
+const scroller = $('scroller'), page = $('page'), cv = $('ink'), ov = $('over');
+// desynchronized = low-latency canvas that skips the compositor queue. It is opaque and
+// front-buffered on Android: a stroke is only ever *added* to it while drawing. Anything that
+// needs clearing (shape previews) goes on the ordinary transparent canvas stacked above it.
+const ctx = cv.getContext('2d', { desynchronized: true, alpha: false });
+const octx = ov.getContext('2d');
+
+const store = {
+  get: key => { try { return localStorage.getItem(key); } catch { return null; } },
+  set: (key, v) => { try { v == null ? localStorage.removeItem(key) : localStorage.setItem(key, v); } catch {} },
+};
+const load = (key, dflt) => { try { return { ...dflt, ...JSON.parse(store.get(key) || '{}') }; } catch { return dflt; } };
+
+// ---------- preferences (per device) ----------
+const PAPERS = ['#ffffff', '#f8f6ea', '#d5c6a7', '#dce3ed', '#2e2e2e', '#000000'];
+const TEMPLATES = [['blank', 'Blank'], ['rule', 'Rule'], ['grid', 'Grid'], ['dot', 'Dot'], ['cornell', 'Cornell'], ['legal', 'Legal']];
+const QUICK = {   // quick colours in each tool's bar, as in Notewise's sub-toolbars
+  pen: ['#000000', '#f2f2f2', '#5ecaf9', '#ed8443', '#5ece3c'],
+  hl: ['#ed8443', '#e5332a', '#5ece3c', '#f6ca45', '#5ecaf9'],
+  shape: ['#000000', '#e5332a', '#5ecaf9', '#f2f2f2'],
+};
+const PANEL_COLOURS = ['#e5332a', '#5ecaf9', '#5ece3c', '#f6ca45', '#ed8443', '#891af5', '#0209c9', '#000000', '#f2f2f2'];
+const prefs = load('ink:prefs', {
+  ui: 0.8, finger1: 'scroll', finger2: 'scroll', tapUndo: true, holdShape: true, lastPage: true,
+  wake: false, fullscreen: false, tpl: { kind: 'rule', bg: '#000000', density: 6, lw: 4 },
+});
+const pick = load('ink:pick', {
+  pen: { c: '#f2f2f2', t: 4, kind: 'natural', sens: 2, stab: 0 }, hl: { c: '#f6ca45', t: 20, straight: 'hold' },
+  eraser: { t: 2 }, shape: { c: '#f2f2f2', t: 4, kind: 'rect' },
+});
+const savePrefs = () => { store.set('ink:prefs', JSON.stringify(prefs)); applyUi(); };
+const savePick = () => store.set('ink:pick', JSON.stringify(pick));
+function applyUi() { document.documentElement.style.setProperty('--ui', prefs.ui); }
+applyUi();
+// tool thickness (1–10 slider, like Notewise) -> width in page units
+const penW = t => t * 0.6, hlW = t => t * 0.8, eraseR = t => [8, 14, 24][t] || 14, shapeW = t => t * 0.6;
+
+let doc = { strokes: [], pages: 1 };
+let cur = null, tool = 'pen', dpr = 1, k = 1, scrollY = 0, redo = [];
+
+// ================= paper & drawing =================
+const hex2 = h => h.slice(1).match(/../g).map(x => parseInt(x, 16));
+const rgb = a => '#' + a.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+const mix = (a, b, f) => a.map((x, i) => x + (b[i] - x) * f);
+const lum = a => (0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2]) / 255;
+// one source of truth for the paper look; server.py paper_style() mirrors it
+function paperStyle(tpl) {
+  const t = { ...prefs.tpl, ...(tpl || {}) }, bg = hex2(t.bg || '#000000'), dark = lum(bg) < 0.5;
+  return { ...t, bgc: t.bg, dark, gap: 7.27 * t.density, lwpx: Math.max(1, Math.round(t.lw / 4)),
+           rule: rgb(mix(bg, dark ? [255, 255, 255] : [0, 0, 0], dark ? 0.25 : 0.2)) };
+}
+const hlColour = (c, dark) => rgb(dark ? mix([0, 0, 0], hex2(c), 0.42) : mix([255, 255, 255], hex2(c), 0.45));
+
+function layout() {
+  dpr = window.devicePixelRatio || 1;
+  const w = Math.min(innerWidth - 32, 1180);
+  page.style.width = w + 'px';
+  k = w / PAGE_W;
+  page.style.height = Math.round(PAGE_H * doc.pages * k) + 'px';
+  for (const c of [cv, ov]) { c.width = Math.round(w * dpr); c.height = Math.round(PAGE_H * doc.pages * k * dpr); }
+  setScroll(scrollY);
+  paint(ctx, doc, dpr * k, cv.width, cv.height);
+  $('pg-tot').textContent = doc.pages;
+}
+// paper for pages [p0, p1) with the canvas' origin at page p0's top
+function paper(c, d, scale, W, H, p0 = 0, p1 = d.pages) {
+  const ps = paperStyle(d.tpl);
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalCompositeOperation = 'source-over';
+  c.fillStyle = ps.bgc; c.fillRect(0, 0, W, H);
+  c.fillStyle = ps.rule;
+  const px = v => Math.round(v * scale);
+  for (let p = p0; p < p1; p++) {
+    const top = (p - p0) * PAGE_H, bot = top + PAGE_H;
+    if (['rule', 'grid', 'cornell', 'legal'].includes(ps.kind))
+      for (let y = top + ps.gap; y < bot; y += ps.gap) c.fillRect(0, px(y), W, ps.lwpx);
+    if (ps.kind === 'grid')
+      for (let x = ps.gap; x < PAGE_W; x += ps.gap) c.fillRect(px(x), px(top), ps.lwpx, px(PAGE_H));
+    if (ps.kind === 'dot')
+      for (let y = top + ps.gap; y < bot; y += ps.gap)
+        for (let x = ps.gap; x < PAGE_W; x += ps.gap) c.fillRect(px(x) - 1, px(y) - 1, 3, 3);
+    if (ps.kind === 'cornell') {
+      c.fillRect(px(PAGE_W * .28), px(top), 2, px(PAGE_H * .8));
+      c.fillRect(0, px(top + PAGE_H * .8), W, 2);
+    }
+    if (ps.kind === 'legal') { c.fillStyle = '#c83c3c'; c.fillRect(px(PAGE_W * .12), px(top), 2, px(PAGE_H)); c.fillStyle = ps.rule; }
+    if (p > p0) { c.fillStyle = SURROUND; c.fillRect(0, px(top - 8), W, px(16)); c.fillStyle = ps.rule; }   // gap between sheets
+  }
+  c.setTransform(scale, 0, 0, scale, 0, -p0 * PAGE_H * scale);
+  c.lineCap = c.lineJoin = 'round';
+  return ps;
+}
+function paint(c, d, scale, W, H, p0 = 0, p1 = d.pages) {
+  const ps = paper(c, d, scale, W, H, p0, p1);
+  const lo = p0 * PAGE_H - 50, hi = p1 * PAGE_H + 50;
+  for (const s of d.strokes) if (s.pts.some(q => q[1] > lo && q[1] < hi)) drawStroke(c, s, ps.dark);
+}
+function begin(c, s, dark) {
+  const hl = s.t === 'hl';
+  c.globalCompositeOperation = hl ? (dark ? 'lighten' : 'darken') : 'source-over';
+  c.strokeStyle = c.fillStyle = hl ? hlColour(s.c, dark) : (s.c || (dark ? '#f2f2f2' : '#141414'));
+}
+// Pen kinds, as in Notewise: natural = pressure (with sensitivity), ball = constant,
+// cal = flat 45° nib (width from stroke direction). Old strokes only carry `pressured`.
+function widthAt(s, i) {
+  const b = s.pts[i];
+  if (s.t === 'hl') return s.w;
+  const kind = s.pk || (s.pressured ? 'legacy' : 'ball');
+  if (kind === 'legacy') return s.w * (0.3 + b[2] * 1.4);
+  if (kind === 'natural') { const pp = Math.min(1, b[2] * (0.6 + (s.sens ?? 2) * 0.3)); return s.w * (0.25 + 1.5 * pp); }
+  if (kind === 'cal') {
+    const a = s.pts[Math.max(0, i - 1)], th = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    return s.w * (0.3 + 1.4 * Math.abs(Math.sin(th - Math.PI / 4)));
+  }
+  return s.w;
+}
+// Draw the piece of stroke s ending at point i: a quadratic through midpoints, so
+// consecutive pieces join smoothly and each one is drawn exactly once.
+function piece(c, s, i, dark) {
+  const a = s.pts[i - 2] || s.pts[i - 1], b = s.pts[i - 1], p = s.pts[i];
+  const target = widthAt(s, i - 1);
+  s.cw = s.cw == null ? target : s.cw * 0.6 + target * 0.4;   // ease width so pressure jumps don't step
+  begin(c, s, dark);
+  c.lineWidth = s.cw;
+  c.beginPath();
+  c.moveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+  c.quadraticCurveTo(b[0], b[1], (b[0] + p[0]) / 2, (b[1] + p[1]) / 2);
+  c.stroke();
+}
+function dot(c, s, dark) {
+  const p = s.pts[0];
+  begin(c, s, dark);
+  c.beginPath(); c.arc(p[0], p[1], s.w * 0.5, 0, 7); c.fill();
+}
+function drawStroke(c, s, dark) {
+  s.cw = null; dot(c, s, dark);
+  for (let i = 1; i < s.pts.length; i++) piece(c, s, i, dark);
+}
+const isDark = () => paperStyle(doc.tpl).dark;
+function thumbnail(d, pg = 0, W = 344, square = true) {
+  const t = document.createElement('canvas'), H = square ? W : Math.round(W * PAGE_H / PAGE_W);
+  t.width = W; t.height = H;
+  paint(t.getContext('2d'), d, W / PAGE_W, W, H, pg, pg + 1);
+  return t;
+}
+const thumbURL = d => thumbnail(d).toDataURL('image/jpeg', 0.7);
+
+function pt(e) {
+  const r = cv.getBoundingClientRect(), r1 = v => Math.round(v * 10) / 10;
+  return [r1((e.clientX - r.left) / k), r1((e.clientY - r.top) / k),
+          e.pointerType === 'pen' ? Math.round(e.pressure * 100) / 100 : 0.5];
+}
+function eraseAt(p) {
+  const R = eraseR(pick.eraser.t);
+  // ponytail: O(points) hit test per move; spatial index if notes get huge
+  const keep = [], gone = [];
+  for (const s of doc.strokes) (s.pts.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < R) ? gone : keep).push(s);
+  if (gone.length) { doc.strokes = keep; cur.gone.push(...gone); paint(ctx, doc, dpr * k, cv.width, cv.height); }
+}
+
+// ---------- shapes ----------
+// Shapes are stored as ordinary polyline strokes (dense points), so erasing,
+// thumbnails, sync and server.py's render all treat them like ink.
+function densify(pts, step = 4) {
+  const out = [];
+  for (let i = 1; i < pts.length; i++) {
+    const [a, b] = [pts[i - 1], pts[i]], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step));
+    for (let j = 0; j < n; j++) out.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n, 0.5]);
+  }
+  out.push([...pts.at(-1).slice(0, 2), 0.5]);
+  return out.map(q => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10, 0.5]);
+}
+function shapePts(kind, a, b) {
+  const [x0, y0, x1, y1] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+  if (kind === 'line') return densify([a, b]);
+  if (kind === 'rect') return densify([[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]);
+  if (kind === 'tri') return densify([[(x0 + x1) / 2, y0], [x1, y1], [x0, y1], [(x0 + x1) / 2, y0]]);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2, ry = (y1 - y0) / 2;
+  return densify(Array.from({ length: 73 }, (_, i) => [cx + rx * Math.cos(i * Math.PI / 36), cy + ry * Math.sin(i * Math.PI / 36)]), 6);
+}
+// "Hold to draw shape": a pen stroke held still snaps to a line, or to an ellipse if it closed on itself
+function recognise(pts) {
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+  const closed = Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < 0.2 * Math.max(w, h) && Math.min(w, h) > 12;
+  return closed ? { kind: 'circle', a: [Math.min(...xs), Math.min(...ys)], b: [Math.max(...xs), Math.max(...ys)] }
+                : { kind: 'line', a: pts[0], b: pts.at(-1) };
+}
+function preview(s) {
+  octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, ov.width, ov.height);
+  if (!s) return;
+  octx.setTransform(dpr * k, 0, 0, dpr * k, 0, 0); octx.lineCap = octx.lineJoin = 'round';
+  octx.strokeStyle = s.c; octx.lineWidth = s.w; octx.beginPath();
+  s.pts.forEach((p, i) => i ? octx.lineTo(p[0], p[1]) : octx.moveTo(p[0], p[1])); octx.stroke();
+}
+
+// ---------- scrolling ----------
+let fling = 0, flingOn = false;
+const TOP = () => 180 * prefs.ui;
+const maxScroll = () => Math.max(0, page.offsetHeight + TOP() + 160 - innerHeight);
+function setScroll(y) {
+  scrollY = Math.min(Math.max(0, y), maxScroll());
+  page.style.transform = `translateY(${TOP() - scrollY}px)`;
+  $('pg-cur').textContent = curPage() + 1;
+  if (rec) { clearTimeout(posTimer); posTimer = setTimeout(() => store.set('ink:pos:' + rec.id, Math.round(scrollY / k)), 300); }
+}
+let posTimer = null;
+const curPage = () => Math.min(doc.pages - 1, Math.max(0, Math.floor((scrollY + innerHeight / 2 - TOP()) / (PAGE_H * k))));
+const goPage = p => setScroll(PAGE_H * k * Math.max(0, Math.min(doc.pages - 1, p)));
+function flingStep() {
+  if (touches.size || Math.abs(fling) < 0.3) { flingOn = false; return; }
+  setScroll(scrollY + fling); fling *= 0.95; requestAnimationFrame(flingStep);
+}
+scroller.addEventListener('wheel', e => setScroll(scrollY + e.deltaY), { passive: true });
+
+// ---------- input ----------
+// pen/mouse = the active tool. Fingers follow the Stylus & finger settings: one finger
+// ignored / draw / scroll, two fingers ignored / scroll, two-finger double-tap = undo.
+const touches = new Map();
+let twoTap = null, lastTwoTap = 0, holdTimer = null, snapped = null;
+function startStroke(e, asPen) {
+  $('opts').hidden = false; closeSheet();
+  const erasing = tool === 'eraser' || (e.buttons & 32);   // 32 = stylus eraser end / barrel button
+  if (erasing) { cur = { erase: true, gone: [], id: e.pointerId }; eraseAt(pt(e)); return; }
+  const p = pt(e);
+  if (tool === 'shape') { cur = { shape: true, a: p, id: e.pointerId, s: { t: 'pen', c: pick.shape.c, w: shapeW(pick.shape.t), pts: [p] } }; return; }
+  const o = pick[tool], dark = isDark();
+  cur = { t: tool, c: o.c, w: tool === 'hl' ? hlW(o.t) : penW(o.t), pts: [p], id: e.pointerId, ptype: e.pointerType,
+          ...(tool === 'pen' ? { pk: o.kind, ...(o.kind === 'natural' ? { sens: o.sens } : {}) } : {}) };
+  if (tool === 'hl' && o.straight === 'always') { cur.snapLine = true; return; }
+  dot(ctx, cur, dark);
+}
+function moveStroke(e) {
+  const evs = e.getCoalescedEvents?.() || [e], dark = isDark();
+  if (cur.erase) { for (const ce of evs) eraseAt(pt(ce)); return; }
+  const p = pt(e);
+  if (cur.shape) { cur.s.pts = shapePts(pick.shape.kind, cur.a, p); preview(cur.s); return; }
+  if (cur.snapLine || snapped) { const sh = snapped || { kind: 'line', a: cur.pts[0] }; cur.preview = { ...cur, pts: shapePts(sh.kind, sh.a, sh.kind === 'line' ? p : sh.b) }; preview({ ...cur.preview, c: cur.t === 'hl' ? hlColour(cur.c, dark) : cur.c }); return; }
+  for (const ce of evs) {
+    let q = pt(ce); const last = cur.pts[cur.pts.length - 1];
+    const stab = cur.t === 'pen' ? pick.pen.stab : 0;
+    if (stab) { const f = 1 - stab * 0.08; q = [last[0] + (q[0] - last[0]) * f, last[1] + (q[1] - last[1]) * f, q[2]]; }
+    if (Math.hypot(q[0] - last[0], q[1] - last[1]) < 0.4 / k) continue;   // drop sub-pixel jitter
+    cur.pts.push(q); piece(ctx, cur, cur.pts.length - 1, dark);
+  }
+  armHold(p);
+}
+function armHold(p) {
+  const holdable = (cur.t === 'pen' && prefs.holdShape) || (cur.t === 'hl' && pick.hl.straight === 'hold');
+  if (!holdable || cur.pts.length < 6) return;
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => {
+    if (!cur || cur.erase || cur.shape || snapped) return;
+    snapped = cur.t === 'hl' ? { kind: 'line', a: cur.pts[0] } : recognise(cur.pts);
+    paint(ctx, doc, dpr * k, cv.width, cv.height);   // lift the freehand; the snapped shape previews above
+    cur.preview = { ...cur, pts: shapePts(snapped.kind, snapped.a, snapped.kind === 'line' ? p : snapped.b) };
+    preview({ ...cur.preview, c: cur.t === 'hl' ? hlColour(cur.c, isDark()) : cur.c });
+  }, 450);
+}
+function endStroke() {
+  clearTimeout(holdTimer);
+  const dark = isDark();
+  if (cur.erase) { if (cur.gone.length) commit({ erased: cur.gone }); }
+  else {
+    let s = cur.shape ? cur.s : (snapped || cur.snapLine) ? cur.preview : cur;
+    if (s && s.pts.length) {
+      if (!cur.shape && !cur.erase) diag(cur);
+      s = { t: s.t, c: s.c, w: s.w, pts: s.pts, ...(s.pk && !snapped && !cur.snapLine && !cur.shape ? { pk: s.pk, ...(s.sens != null ? { sens: s.sens } : {}) } : {}) };
+      if (cur.shape || snapped || cur.snapLine) { preview(null); drawStroke(ctx, s, dark); }
+      doc.strokes.push(s); commit({ added: s });
+    }
+  }
+  cur = null; snapped = null;
+}
+// First few strokes of each session report the stylus' pointerType and pressure range to
+// the laptop (~/.cache/ink/diag.jsonl), so "pressure does nothing" can be checked, not guessed.
+let diagLeft = 3;
+function diag(s) {
+  if (diagLeft <= 0 || !s.pts?.length) return;
+  diagLeft--;
+  const ps = s.pts.map(q => q[2]);
+  fetch('api/diag', { method: 'POST', headers: authKey() ? { Authorization: 'Bearer ' + authKey() } : {}, body: JSON.stringify({ pointerType: s.ptype, n: ps.length, pmin: Math.min(...ps), pmax: Math.max(...ps),
+    pavg: ps.reduce((a, b) => a + b, 0) / ps.length, kind: s.pk, ua: navigator.userAgent }) }).catch(() => {});
+}
+function commit(h) { undoStack.push(h); redo = []; changed(); histButtons(); }
+
+cv.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch') {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, v: 0 });
+    fling = 0;
+    if (touches.size === 2) {
+      if (cur && cur.finger) { cur = null; snapped = null; preview(null); paint(ctx, doc, dpr * k, cv.width, cv.height); }   // it was a two-finger gesture, not ink
+      twoTap = { t: e.timeStamp, moved: 0 };
+    } else if (touches.size === 1 && prefs.finger1 === 'draw' && !cur) {
+      cv.setPointerCapture(e.pointerId); startStroke(e, false); if (cur) cur.finger = true;
+    }
+    return;
+  }
+  cv.setPointerCapture(e.pointerId);
+  startStroke(e, e.pointerType === 'pen');
+});
+cv.addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch') {
+    const t = touches.get(e.pointerId); if (!t) return;
+    if (cur && cur.finger && cur.id === e.pointerId) return moveStroke(e);
+    const dy = e.clientY - t.y, dt = Math.max(1, e.timeStamp - t.t);
+    if (twoTap) twoTap.moved += Math.abs(dy) + Math.abs(e.clientX - t.x);
+    const mode = touches.size >= 2 ? prefs.finger2 : prefs.finger1;
+    if (mode === 'scroll') { t.v = -dy / dt * 16 / touches.size; setScroll(scrollY - dy / touches.size); }
+    t.x = e.clientX; t.y = e.clientY; t.t = e.timeStamp;
+    return;
+  }
+  if (cur && cur.id === e.pointerId) moveStroke(e);
+});
+function up(e) {
+  if (e.pointerType === 'touch') {
+    const t = touches.get(e.pointerId);
+    if (cur && cur.finger && cur.id === e.pointerId) endStroke();
+    touches.delete(e.pointerId);
+    if (twoTap && touches.size === 0) {
+      if (e.timeStamp - twoTap.t < 300 && twoTap.moved < 30 && prefs.tapUndo) {
+        if (e.timeStamp - lastTwoTap < 450) { undo(); lastTwoTap = 0; } else lastTwoTap = e.timeStamp;
+      }
+      twoTap = null;
+    }
+    if (t && touches.size === 0 && !flingOn && Math.abs(t.v) > 1) { fling = t.v; flingOn = true; requestAnimationFrame(flingStep); }
+    return;
+  }
+  if (cur && cur.id === e.pointerId) endStroke();
+}
+cv.addEventListener('pointerup', up);
+cv.addEventListener('pointercancel', up);
+
+// ---------- undo / redo ----------
+// Per-note, in memory only. Entries hold stroke objects, so undo after an erase restores them.
+const undoStack = [];
+function undo() {
+  const h = undoStack.pop(); if (!h) return;
+  if (h.added) doc.strokes = doc.strokes.filter(s => s !== h.added);
+  else if (h.erased) doc.strokes.push(...h.erased);
+  else if (h.cleared) doc.strokes = h.cleared;
+  redo.push(h); paint(ctx, doc, dpr * k, cv.width, cv.height); changed(); histButtons();
+}
+function redoIt() {
+  const h = redo.pop(); if (!h) return;
+  if (h.added) doc.strokes.push(h.added);
+  else if (h.erased) doc.strokes = doc.strokes.filter(s => !h.erased.includes(s));
+  else if (h.cleared) doc.strokes = h.after;
+  undoStack.push(h); paint(ctx, doc, dpr * k, cv.width, cv.height); changed(); histButtons();
+}
+function histButtons() { $('b-undo').disabled = !undoStack.length; $('b-redo').disabled = !redo.length; }
+
+// ================= local store (IndexedDB) =================
+// Offline-first: the tablet's own IndexedDB is the note store. The laptop is a
+// sync target, never a dependency — writing, new notes, folders, renames and
+// deletes all work with it unreachable and are pushed when it comes back.
+// ponytail: conflict rule is "unsynced local edit wins"; one writer at a time is the norm here.
+const DEFAULT_FOLDERS = ['Quant', 'LRDI', 'VARC', 'Personal'];
+const dbp = new Promise((res, rej) => {
+  const r = indexedDB.open('ink', 1);
+  r.onupgradeneeded = () => {
+    r.result.createObjectStore('notes', { keyPath: 'id' });
+    r.result.createObjectStore('folders', { keyPath: 'name' });
+  };
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+async function tx(storeName, mode, fn) {
+  const db = await dbp;
+  return new Promise((res, rej) => {
+    const t = db.transaction(storeName, mode), req = fn(t.objectStore(storeName));
+    t.oncomplete = () => res(req?.result); t.onerror = () => rej(t.error);
+  });
+}
+const idb = {
+  get: id => tx('notes', 'readonly', s => s.get(id)),
+  all: () => tx('notes', 'readonly', s => s.getAll()),
+  put: r => tx('notes', 'readwrite', s => s.put(r)),
+  del: id => tx('notes', 'readwrite', s => s.delete(id)),
+  folders: () => tx('folders', 'readonly', s => s.getAll()),
+  putFolder: f => tx('folders', 'readwrite', s => s.put(f)),
+  delFolder: n => tx('folders', 'readwrite', s => s.delete(n)),
+};
+const clean = r => JSON.parse(JSON.stringify(r, (k2, v) => k2 === 'cw' ? undefined : v));
+const idOf = (f, n) => `${f}/${n}`;
+let rec = null, persistTimer = null;   // rec = the open note: {id,f,n,doc,server_mtime,dirty,deleted,rev,t,thumb,created}
+
+function changed() {
+  rec.dirty = true; rec.rev++; rec.t = Date.now();
+  $('edstat').textContent = '•';
+  // debounced so cloning a long note never lands mid-stroke
+  clearTimeout(persistTimer); persistTimer = setTimeout(persist, 400);
+  clearTimeout(syncTimer); syncTimer = setTimeout(sync, 1200);
+}
+async function persist() {
+  clearTimeout(persistTimer); persistTimer = null;
+  if (rec && rec.rev > 0) await idb.put(clean(rec));
+}
+addEventListener('visibilitychange', () => { if (document.hidden) persist().then(sync); else if (!$('editor').hidden) wake(true); });
+// A reload/close can land inside the 400 ms persist debounce, and an async IndexedDB write
+// started from pagehide may not finish. localStorage is synchronous: park the open note
+// there, and boot() takes it back if it is newer than the stored copy.
+addEventListener('pagehide', () => {
+  if (rec && rec.rev > 0 && persistTimer) { try { store.set('ink:unsaved', JSON.stringify(clean(rec))); } catch {} }
+  persist();
+});
+
+// ================= sync =================
+let syncing = false, again = false, syncTimer = null, online = false;
+const enc = encodeURIComponent;
+// device key from pairing (server.py): the laptop shows a 6-digit code on its screen + Telegram
+const authKey = () => { try { return localStorage.getItem('ink:key') || ''; } catch { return ''; } };
+let pairing = null, pairSnooze = 0;
+async function pair() {
+  if (pairing || Date.now() < pairSnooze) return pairing;
+  pairing = (async () => {
+    if (!confirm('This browser is not paired with the laptop yet. Send a pairing code to the laptop?')) { pairSnooze = Date.now() + 600000; return; }
+    await fetch('api/pair/start', { method: 'POST', body: JSON.stringify({ device: 'Browser ' + navigator.platform }) });
+    const code = prompt('Enter the 6-digit code shown on the laptop (and in Telegram):');
+    if (!code) { pairSnooze = Date.now() + 600000; return; }
+    const r = await fetch('api/pair/finish', { method: 'POST', body: JSON.stringify({ code: code.trim() }) });
+    const j = await r.json().catch(() => ({}));
+    if (j.key) { try { localStorage.setItem('ink:key', j.key); } catch {} } else alert(j.error || 'Pairing failed');
+  })().finally(() => { pairing = null; });
+  return pairing;
+}
+async function api(path, opts = {}) {
+  const withKey = () => ({ ...opts, headers: { ...(opts.headers || {}), ...(authKey() ? { Authorization: 'Bearer ' + authKey() } : {}) } });
+  let r = await fetch(path, withKey());
+  if (r.status === 401) { await pair(); if (authKey()) r = await fetch(path, withKey()); }
+  if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({}))).error || r.status), { status: r.status });
+  return r.json();
+}
+const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body) });
+
+async function sync() {
+  if (syncing) { again = true; return; }
+  syncing = true; again = false;
+  try {
+    await persist();
+    for (const f of await idb.folders()) {
+      if (!f.dirty) continue;
+      if (f.deleted) { await post('api/rmdir', { name: f.name }).catch(e => { if (e.status !== 400) throw e; }); await idb.delFolder(f.name); }
+      else { await post('api/folder', { name: f.name }); await idb.putFolder({ name: f.name }); }
+    }
+    for (const r of await idb.all()) {
+      if (!r.dirty) continue;
+      try {
+        if (r.deleted) { await post('api/delete', { f: r.f, n: r.n }); await idb.del(r.id); continue; }
+        const { mtime } = await api(`api/note?f=${enc(r.f)}&n=${enc(r.n)}`, { method: 'PUT', body: JSON.stringify(r.doc) });
+        const live = rec && rec.id === r.id ? rec : r;   // the open note may have moved on mid-request
+        live.server_mtime = mtime;
+        if (live.rev === r.rev) live.dirty = false;
+        await idb.put(clean(live));
+      } catch (e) {
+        if (e.status !== 400) throw e;   // 400 = server rejects this note (bad name): skip it, keep syncing others
+        console.warn('ink: server refused', r.id, e.message);
+      }
+    }
+    const tree = await api('api/tree'), local = new Map((await idb.all()).map(r => [r.id, r]));
+    const known = new Set((await idb.folders()).map(f => f.name)), onServer = new Set();
+    for (const { folder: f, notes } of tree) {
+      if (!known.has(f)) await idb.putFolder({ name: f });
+      for (const { name: n, mtime } of notes) {
+        const id = idOf(f, n), l = local.get(id);
+        onServer.add(id);
+        if (l && (l.dirty || mtime <= l.server_mtime + 1e-3)) continue;
+        const d = await api(`api/note?f=${enc(f)}&n=${enc(n)}`);
+        const fresh = { id, f, n, doc: d, server_mtime: mtime, dirty: false, rev: 0, t: mtime * 1000, created: l?.created };
+        if (rec && rec.id === id) { if (rec.dirty) continue; rec = fresh; doc = d; if (!$('editor').hidden) layout(); }   // edited on another device
+        await idb.put(fresh);
+      }
+    }
+    for (const l of local.values())   // synced before, gone from the laptop now = deleted elsewhere
+      if (!l.dirty && l.server_mtime && !onServer.has(l.id)) await idb.del(l.id);
+    online = true;
+  } catch { online = false; }
+  finally {
+    syncing = false;
+    await syncBadge();
+    if (!$('home').hidden && sheet.hidden) renderHome();
+    if (again) sync();
+  }
+}
+async function syncBadge() {
+  const left = (await idb.all()).filter(r => r.dirty).length;
+  $('synctext').textContent = online ? (left ? `Syncing ${left}` : 'Synced to laptop') : (left ? `${left} saved on tablet` : 'Offline');
+  $('syncpill').classList.toggle('off', !online);
+  $('edstat').textContent = left ? '•' : online ? '' : 'offline';
+  return left;
+}
+
+// ================= sheets / dialogs =================
+const sheet = $('sheet'), scrim = $('scrim');
+const UI = () => prefs.ui;
+function openSheet(html, cls, place, clearScrim) {
+  sheet.className = 'sheet ' + cls; sheet.innerHTML = html; sheet.style.cssText = place || '';
+  sheet.hidden = scrim.hidden = false; scrim.classList.toggle('clear', !!clearScrim); scrim.onclick = closeSheet;
+  sheet.querySelector('.hd .x')?.addEventListener('click', closeSheet);
+}
+function closeSheet() { sheet.hidden = scrim.hidden = true; }
+const head = title => `<div class="hd"><h3>${title}</h3><button class="x" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>`;
+// sheet coords are in zoomed (UI) px, so screen positions are divided by the UI scale
+function below(btn, align = 'left') {
+  const r = btn.getBoundingClientRect(), u = UI();
+  return align === 'right' ? `right:${Math.max(12, innerWidth - r.right) / u}px; top:${(r.bottom + 8) / u}px;`
+                           : `left:${Math.max(12, r.left) / u}px; top:${(r.bottom + 8) / u}px;`;
+}
+const NAME = /^[\w][\w .,()&+-]{0,79}$/u;   // mirrors server.py safe(); folders nest as "A/B"
+const leaf = f => f.split('/').pop(), parentOf = f => f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : null;
+const validName = n => NAME.test(n) && n.trim() === n;
+// in-app replacement for prompt(): native dialogs look foreign and block the page
+function ask(title, value, check) {
+  return new Promise(res => {
+    openSheet(`${head(title)}<input type="text"><div class="err"></div><div class="row"><button class="cancel">Cancel</button><button class="ok">OK</button></div>`, 'dialog');
+    const inp = sheet.querySelector('input'), err = sheet.querySelector('.err');
+    inp.value = value || ''; setTimeout(() => { inp.focus(); inp.select(); }, 50);
+    const done = async v => {
+      if (v == null) { closeSheet(); return res(null); }
+      v = v.trim();
+      const problem = !validName(v) ? 'Letters, numbers, spaces and . , ( ) & + - only' : await check?.(v);
+      if (problem) { err.textContent = problem; return; }
+      closeSheet(); res(v);
+    };
+    sheet.querySelector('.ok').onclick = () => done(inp.value);
+    sheet.querySelector('.cancel').onclick = () => done(null);
+    sheet.querySelector('.hd .x').onclick = () => done(null);
+    inp.onkeydown = e => { if (e.key === 'Enter') done(inp.value); if (e.key === 'Escape') done(null); };
+    scrim.onclick = () => done(null);
+  });
+}
+function confirmSheet(title, okText) {
+  return new Promise(res => {
+    openSheet(`${head(title)}<div class="row"><button class="cancel">Cancel</button><button class="ok"></button></div>`, 'dialog');
+    sheet.querySelector('.ok').textContent = okText;
+    const done = v => { closeSheet(); res(v); };
+    sheet.querySelector('.ok').onclick = () => done(true);
+    sheet.querySelector('.cancel').onclick = () => done(false);
+    sheet.querySelector('.hd .x').onclick = () => done(false);
+    scrim.onclick = () => done(false);
+  });
+}
+function menuAt(btn, items, top = '') {
+  openSheet(top, 'menu', below(btn, 'right'), true);
+  for (const [icon, label, fn, danger] of items) {
+    const b = document.createElement('button'); if (danger) b.className = 'danger';
+    b.innerHTML = `<svg><use href="#i-${icon}"/></svg><span></span>`; b.querySelector('span').textContent = label;
+    b.onclick = () => { closeSheet(); fn(); };
+    sheet.append(b);
+  }
+}
+// small building blocks for panels
+const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
+function switchRow(label, sub, get, set) {
+  const r = el(`<div class="field"><div><span></span>${sub ? '<small></small>' : ''}</div><button class="switch"></button></div>`);
+  r.querySelector('span').textContent = label; if (sub) r.querySelector('small').textContent = sub;
+  const sw = r.querySelector('.switch'); sw.classList.toggle('on', get());
+  sw.onclick = () => { set(!get()); sw.classList.toggle('on', get()); };
+  return r;
+}
+function sliderRow(label, min, max, get, set, fmt = v => v) {
+  const r = el(`<div><div class="field"><span></span><span class="chip"></span></div>
+    <div class="slider"><button class="m"><svg><use href="#i-minus"/></svg></button><input type="range"><button class="p"><svg><use href="#i-plus"/></svg></button></div></div>`);
+  r.querySelector('span').textContent = label;
+  const inp = r.querySelector('input'), chip = r.querySelector('.chip');
+  Object.assign(inp, { min, max, step: 1, value: get() }); chip.textContent = fmt(get());
+  const upd = v => { v = Math.max(min, Math.min(max, +v)); set(v); inp.value = v; chip.textContent = fmt(v); };
+  inp.oninput = () => upd(inp.value);
+  r.querySelector('.m').onclick = () => upd(get() - 1); r.querySelector('.p').onclick = () => upd(get() + 1);
+  return r;
+}
+function swatchRow(colours, get, set) {
+  const r = el(`<div class="swatches"></div>`);
+  const draw = () => {
+    r.innerHTML = '';
+    for (const c of colours) {
+      const b = el(`<button class="sw"></button>`); b.style.background = c; b.classList.toggle('on', get() === c);
+      b.onclick = () => { set(c); draw(); }; r.append(b);
+    }
+    const cu = el(`<label class="custom" aria-label="Custom colour"><input type="color"></label>`);
+    cu.querySelector('input').value = get(); cu.querySelector('input').oninput = e => { set(e.target.value); };
+    r.append(cu);
+  };
+  draw(); return r;
+}
+function segRow(opts, get, set) {
+  const r = el(`<div class="seg"></div>`);
+  const draw = () => {
+    r.innerHTML = '';
+    for (const [v, label, icon] of opts) {
+      const b = el(`<button>${icon ? `<svg><use href="#i-${icon}"/></svg>` : ''}<span></span></button>`);
+      b.querySelector('span').textContent = label; b.classList.toggle('on', get() === v);
+      b.onclick = () => { set(v); draw(); }; r.append(b);
+    }
+  };
+  draw(); return r;
+}
+function radioGroup(title, icon, opts, get, set) {
+  const g = el(`<div class="group"><h4><svg><use href="#i-${icon}"/></svg><span></span></h4></div>`);
+  g.querySelector('span').textContent = title;
+  const draw = () => {
+    g.querySelectorAll('.radio').forEach(x => x.remove());
+    for (const [v, label] of opts) {
+      const b = el(`<button class="radio"><i></i><span></span></button>`);
+      b.querySelector('span').textContent = label; b.classList.toggle('on', get() === v);
+      b.onclick = () => { set(v); draw(); }; g.append(b);
+    }
+  };
+  draw(); return g;
+}
+
+// ================= notes =================
+const stamp = () => { const d = new Date(), p = v => String(v).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}`; };
+function blank(f, n) {
+  return { id: idOf(f, n), f, n, doc: { strokes: [], pages: 1, tpl: { ...prefs.tpl } }, server_mtime: 0, dirty: false, rev: 0, t: Date.now(), created: Date.now() };
+}
+const taken = f => async n => { const ex = await idb.get(idOf(f, n)); return ex && !ex.deleted ? 'A note with that name exists' : null; };
+async function newNote(f) {
+  const n = await ask(`New note in ${leaf(f)}`, stamp(), taken(f));
+  if (!n) return;
+  const r = blank(f, n); r.dirty = true; r.rev = 1;
+  await idb.put(r); openEditor(r); sync();
+}
+async function removeNote(r) {
+  if (r.server_mtime) await idb.put({ ...clean(r), deleted: true, dirty: true, rev: r.rev + 1 });
+  else await idb.del(r.id);   // never reached the laptop: nothing to tell it
+}
+async function renameNote(r) {
+  const to = await ask('Rename', r.n, taken(r.f));
+  if (!to || to === r.n) return;
+  const open = rec && rec.id === r.id;
+  if (open) await persist();
+  const src = open ? rec : r;
+  const nr = { ...blank(r.f, to), doc: src.doc, dirty: true, rev: 1, thumb: src.thumb, created: src.created };
+  await idb.put(clean(nr));
+  await removeNote(src);
+  if (open) { rec = nr; store.set('ink:last', nr.id); }
+  sync(); if (!$('home').hidden) renderHome();
+}
+async function deleteNote(r) {
+  if (!await confirmSheet(`Delete "${r.n}"? It stays in the laptop's .trash.`, 'Delete')) return;
+  const open = rec && rec.id === r.id;
+  await removeNote(open ? rec : r);
+  if (open) { rec = null; window.history.back(); }
+  sync(); renderHome();
+}
+async function exportNote(share) {
+  // all pages stacked into one PNG, same look as the page on screen
+  const W = 1240, c = document.createElement('canvas');
+  c.width = W; c.height = Math.round(W * PAGE_H / PAGE_W) * doc.pages;
+  paint(c.getContext('2d'), doc, W / PAGE_W, c.width, c.height);
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  const file = new File([blob], `${rec.n}.png`, { type: 'image/png' });
+  if (share && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: rec.n }); return; } catch {} }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+// ================= editor =================
+let wakeLock = null;
+async function wake(on) {
+  try {
+    if (on && prefs.wake && !wakeLock) wakeLock = await navigator.wakeLock?.request('screen');
+    if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch {}
+}
+function openEditor(r) {
+  rec = r; doc = r.doc; undoStack.length = 0; redo = []; histButtons();
+  store.set('ink:last', r.id); store.set('ink:open', r.id);   // a reload reopens this note
+  $('home').hidden = $('fab').hidden = true; $('editor').hidden = false;
+  const pos = prefs.lastPage ? +(store.get('ink:pos:' + r.id) || 0) : 0;
+  scrollY = 0; layout(); setScroll(pos * k); syncBadge(); renderOpts(); fingerButton();
+  window.history.pushState({ note: r.id }, '');
+  wake(true);
+  if (prefs.fullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+}
+async function leaveEditor() {
+  store.set('ink:open', null);
+  if (rec) store.set('ink:pos:' + rec.id, Math.round(scrollY / k));
+  await persist();
+  if (rec && rec.rev > 0) { rec.thumb = thumbURL(rec.doc); await idb.put(clean(rec)); }
+  wake(false);
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  $('editor').hidden = true; $('home').hidden = $('fab').hidden = false;
+  closeSheet(); renderHome(); sync();
+}
+// Android back / browser back steps out one level instead of leaving the app
+addEventListener('popstate', () => {
+  if (!sheet.hidden) closeSheet();
+  if (!$('settings').hidden) return closeSettings();
+  if (!$('editor').hidden) return leaveEditor();
+  if (view.folder) { view.folder = parentOf(view.folder); renderHome(); }
+});
+$('b-home').onclick = () => window.history.back();
+$('b-undo').onclick = undo;
+$('b-redo').onclick = redoIt;
+$('b-prev').onclick = () => goPage(curPage() - 1);
+$('b-next').onclick = () => goPage(curPage() + 1);
+$('b-compact').onclick = () => $('editor').classList.toggle('compact');
+function fingerButton() { $('b-finger').classList.toggle('on', prefs.finger1 === 'draw'); }
+$('b-finger').onclick = () => { prefs.finger1 = prefs.finger1 === 'draw' ? 'scroll' : 'draw'; savePrefs(); fingerButton(); };
+$('b-pages').onclick = pagesSheet;
+function addPage() { doc.pages++; layout(); changed(); goPage(doc.pages - 1); }
+function pagesSheet() {
+  openSheet(`${head('Pages')}<div class="pages"></div>`, 'dialog wide');
+  const g = sheet.querySelector('.pages');
+  for (let p = 0; p < doc.pages; p++) {
+    const tile = el(`<div class="pg"><button class="open"></button><span>${p + 1}</span></div>`);
+    tile.querySelector('.open').append(thumbnail(doc, p, 300, false));
+    tile.querySelector('.open').onclick = () => { closeSheet(); goPage(p); };
+    if (doc.pages > 1) {
+      const del = el(`<button class="del" aria-label="Delete page"><svg><use href="#i-x"/></svg></button>`);
+      del.onclick = async () => {
+        if (!await confirmSheet(`Delete page ${p + 1}?`, 'Delete')) return pagesSheet();
+        const top = p * PAGE_H, before = doc.strokes;
+        doc.strokes = doc.strokes.filter(s => Math.floor(s.pts[0][1] / PAGE_H) !== p)
+          .map(s => s.pts[0][1] > top ? { ...s, pts: s.pts.map(q => [q[0], q[1] - PAGE_H, q[2]]) } : s);
+        doc.pages--; commit({ cleared: before, after: doc.strokes }); layout(); pagesSheet();
+      };
+      tile.append(del);
+    }
+    g.append(tile);
+  }
+  const add = el(`<div class="pg"><button class="add"><svg><use href="#i-plus"/></svg></button><span>Add page</span></div>`);
+  add.querySelector('.add').onclick = () => { closeSheet(); addPage(); };
+  g.append(add);
+}
+$('b-more').onclick = e => {
+  const pages = doc.pages;
+  const topHtml = `<div class="info"><div class="pv"></div><div class="tx"><b></b>${pages} page${pages > 1 ? 's' : ''} · ${rec.f}<br>
+    Last modified: ${fmtLong(rec.t)}${rec.created ? `<br>Created: ${fmtLong(rec.created)}` : ''}</div></div>
+    <div class="tiles"><button data-a="share"><svg><use href="#i-share"/></svg>Share</button><button data-a="export"><svg><use href="#i-export"/></svg>Export</button>
+    <button data-a="rename"><svg><use href="#i-edit"/></svg>Rename</button><button data-a="goto"><svg><use href="#i-goto"/></svg>Go to page</button></div>`;
+  menuAt(e.currentTarget, [
+    ['plus', 'Add page', addPage],
+    ['tpl', 'Change template', () => templateSheet(false)],
+    ['stylus', 'Stylus & finger', fingerSheet],
+    ['gear', 'Settings', openSettings],
+    ['trash', 'Delete note', () => deleteNote(rec), true],
+  ], topHtml);
+  sheet.querySelector('.info b').textContent = rec.n;
+  sheet.querySelector('.info .pv').style.backgroundImage = `url(${thumbURL(doc)})`;
+  const act = { share: () => exportNote(true), export: () => exportNote(false), rename: () => renameNote(rec), goto: pagesSheet };
+  sheet.querySelectorAll('.tiles button').forEach(b => b.onclick = () => { closeSheet(); act[b.dataset.a](); });
+};
+
+// ---------- tool bar + panels ----------
+document.querySelectorAll('#tools button').forEach(b => b.onclick = () => {
+  if (tool === b.dataset.tool) { if ($('opts').hidden) $('opts').hidden = false; else toolPanel(); return; }
+  tool = b.dataset.tool;
+  document.querySelectorAll('#tools button').forEach(x => x.classList.toggle('on', x === b));
+  renderOpts(); $('opts').hidden = false;
+});
+const PRESETS = { pen: [2, 4, 7], hl: [12, 20, 30], shape: [2, 4, 7], eraser: [0, 1, 2] };
+function renderOpts() {
+  const o = pick[tool], bar = $('opts');
+  bar.innerHTML = '';
+  const sep = () => bar.append(el(`<span class="sep"></span>`));
+  if (tool === 'shape') {
+    for (const [kind, icon] of [['circle', 'circle'], ['tri', 'tri'], ['rect', 'rect'], ['line', 'line']]) {
+      const b = el(`<button aria-label="${kind}"><svg><use href="#i-${icon}"/></svg></button>`);
+      b.classList.toggle('on', o.kind === kind); b.onclick = () => { o.kind = kind; savePick(); renderOpts(); };
+      bar.append(b);
+    }
+    sep();
+  }
+  PRESETS[tool].forEach((v, i) => {
+    const b = el(`<button class="th"><i style="height:${[2, 4, 7][i]}px"></i></button>`);
+    b.classList.toggle('on', o.t === v); b.onclick = () => { o.t = v; savePick(); renderOpts(); };
+    bar.append(b);
+  });
+  if (tool === 'eraser') {
+    sep();
+    const cl = el(`<button aria-label="Clear page"><svg><use href="#i-broom"/></svg></button>`);
+    cl.onclick = clearPage; bar.append(cl);
+    return;
+  }
+  sep();
+  for (const c of QUICK[tool]) {
+    const b = el(`<button class="sw"></button>`); b.style.background = c; b.classList.toggle('on', o.c === c);
+    b.onclick = () => { o.c = c; savePick(); renderOpts(); }; bar.append(b);
+  }
+  const cu = el(`<label class="custom" aria-label="Custom colour"><input type="color"></label>`);
+  cu.querySelector('input').value = o.c; cu.querySelector('input').onchange = e => { o.c = e.target.value; savePick(); renderOpts(); };
+  bar.append(cu); sep();
+  const st = el(`<button aria-label="Tool settings"><svg><use href="#i-sliders"/></svg></button>`);
+  st.onclick = toolPanel; bar.append(st);
+}
+async function clearPage() {
+  const p = curPage(), before = doc.strokes;
+  if (!await confirmSheet(`Clear everything on page ${p + 1}?`, 'Clear')) return;
+  doc.strokes = doc.strokes.filter(s => Math.floor(s.pts[0][1] / PAGE_H) !== p);
+  commit({ cleared: before, after: doc.strokes }); paint(ctx, doc, dpr * k, cv.width, cv.height);
+}
+function toolPanel() {
+  const names = { pen: 'Pen', hl: 'Highlighter', eraser: 'Eraser', shape: 'Shapes' };
+  const btn = document.querySelector(`#tools [data-tool=${tool}]`), o = pick[tool];
+  openSheet(`${head(names[tool])}<canvas class="preview"></canvas>`, 'panel', below(btn), true);
+  const pv = sheet.querySelector('.preview');
+  const drawPreview = () => {
+    const w = pv.clientWidth || 380, h = 130, c = pv.getContext('2d'), s = w / 380;
+    pv.width = w * dpr; pv.height = h * dpr; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+    if (tool === 'eraser') return;
+    const dark = true, pts = Array.from({ length: 40 }, (_, i) => { const x = i / 39; return [40 + x * 300 * s, 90 - Math.sin(x * 3.2) * 50 + (x > .6 ? (x - .6) * 90 : 0), 0.3 + 0.5 * Math.sin(x * 3)]; });
+    const stroke = { t: tool === 'hl' ? 'hl' : 'pen', c: o.c, w: (tool === 'hl' ? hlW(o.t) : penW(o.t)) * 1.1, pts,
+                     ...(tool === 'pen' ? { pk: o.kind, sens: o.sens } : {}) };
+    c.lineCap = c.lineJoin = 'round'; drawStroke(c, stroke, dark);
+  };
+  if (tool !== 'eraser') sheet.append(sliderRow('Thickness', tool === 'hl' ? 6 : 1, tool === 'hl' ? 40 : 10, () => o.t, v => { o.t = v; savePick(); drawPreview(); renderOpts(); }));
+  else sheet.append(segRow([[0, 'Small'], [1, 'Medium'], [2, 'Large']], () => o.t, v => { o.t = v; savePick(); renderOpts(); }));
+  sheet.append(el(`<hr class="div">`));
+  if (tool === 'pen') {
+    const kinds = segRow([['natural', 'Natural', 'pn'], ['ball', 'Ball', 'pb'], ['cal', 'Calligraphy', 'pc']], () => o.kind, v => { o.kind = v; savePick(); drawPreview(); sens.hidden = v !== 'natural'; });
+    sheet.insertBefore(kinds, sheet.querySelector('.preview').nextSibling);
+    var sens = sliderRow('Pressure sensitivity', 1, 5, () => o.sens, v => { o.sens = v; savePick(); drawPreview(); });
+    sens.hidden = o.kind !== 'natural';
+    sheet.append(sens);
+    sheet.append(sliderRow('Stabilization', 0, 10, () => o.stab, v => { o.stab = v; savePick(); }));
+  }
+  if (tool === 'pen') sheet.append(switchRow('Hold to draw shape', 'Hold the pen still at the end: line, or ellipse if closed', () => prefs.holdShape, v => { prefs.holdShape = v; savePrefs(); }));
+  if (tool === 'hl') {
+    const f = el(`<div class="field"><div>Draw straight line<small></small></div></div>`);
+    sheet.append(f);
+    const lab = { hold: 'Hold to draw', always: 'Always straight', off: 'Freehand' };
+    const upd = () => f.querySelector('small').textContent = lab[o.straight];
+    sheet.append(segRow([['hold', 'Hold', 'pen'], ['always', 'Straight', 'line'], ['off', 'Freehand', 'hl']], () => o.straight, v => { o.straight = v; savePick(); upd(); }));
+    upd();
+  }
+  if (tool === 'shape') sheet.append(segRow([['circle', 'Circle', 'circle'], ['tri', 'Triangle', 'tri'], ['rect', 'Rectangle', 'rect'], ['line', 'Line', 'line']], () => o.kind, v => { o.kind = v; savePick(); renderOpts(); }));
+  if (tool === 'eraser') {
+    sheet.append(el(`<div class="field"><div>Erases whole strokes<small>The stylus eraser end / barrel button erases with any tool</small></div></div>`));
+    const cl = el(`<button class="primary" style="width:100%;padding:14px;border-radius:22px;margin-top:8px">Clear current page</button>`);
+    cl.onclick = () => { closeSheet(); clearPage(); }; sheet.append(cl);
+  }
+  if (tool !== 'eraser') {
+    sheet.append(el(`<div class="field">Color</div>`));
+    sheet.append(swatchRow(PANEL_COLOURS, () => o.c, v => { o.c = v; savePick(); drawPreview(); renderOpts(); }));
+  }
+  requestAnimationFrame(drawPreview);
+}
+
+// ---------- template ----------
+function templateSheet(asDefault) {
+  const t = { ...(asDefault ? prefs.tpl : paperStyle(doc.tpl)) };
+  openSheet(`${head(asDefault ? 'Default template' : 'Template')}<div class="papers"></div><div class="sl"></div><div class="tpls"></div>
+    <div class="row" style="margin-top:18px"><button class="primary apply">${asDefault ? 'Save as default' : 'Apply to this note'}</button></div>`, 'dialog wide');
+  const papers = sheet.querySelector('.papers'), tpls = sheet.querySelector('.tpls');
+  const draw = () => {
+    papers.innerHTML = '';
+    for (const c of PAPERS) { const b = el(`<button></button>`); b.style.background = c; b.classList.toggle('on', t.bg === c); b.onclick = () => { t.bg = c; draw(); }; papers.append(b); }
+    tpls.innerHTML = '';
+    for (const [kind, label] of TEMPLATES) {
+      const b = el(`<button><canvas></canvas><span></span></button>`), c = b.querySelector('canvas');
+      b.querySelector('span').textContent = label; b.classList.toggle('on', t.kind === kind);
+      c.width = 150; c.height = 212; paper(c.getContext('2d'), { pages: 1, tpl: { ...t, kind } }, 150 / PAGE_W, 150, 212);
+      b.onclick = () => { t.kind = kind; draw(); }; tpls.append(b);
+    }
+  };
+  const sl = sheet.querySelector('.sl');
+  sl.append(sliderRow('Density', 3, 10, () => t.density, v => { t.density = v; draw(); }));
+  sl.append(sliderRow('Line width', 1, 10, () => t.lw, v => { t.lw = v; draw(); }));
+  draw();
+  sheet.querySelector('.apply').onclick = () => {
+    const tpl = { kind: t.kind, bg: t.bg, density: t.density, lw: t.lw };
+    closeSheet();
+    if (asDefault) { prefs.tpl = tpl; savePrefs(); return; }
+    const was = paperStyle(doc.tpl).dark;
+    doc.tpl = tpl; changed(); layout();
+    // white ink vanishes on white paper (and black on black): flip the default pen to match
+    const dark = paperStyle(tpl).dark;
+    if (was !== dark && ['#f2f2f2', '#000000'].includes(pick.pen.c)) { pick.pen.c = dark ? '#f2f2f2' : '#000000'; savePick(); renderOpts(); }
+  };
+}
+
+// ---------- stylus & finger ----------
+function fingerSheet() {
+  openSheet(head('Stylus & finger'), 'dialog wide');
+  const st = el(`<div class="group"><h4><svg><use href="#i-pen"/></svg>Stylus</h4>
+    <div class="field"><div>Latency<small>Low-latency canvas is always on. For native-app latency, the Ink APK is the next step.</small></div></div>
+    <div class="field"><div>Eraser end / barrel button<small>Hold to erase, with any tool</small></div></div></div>`);
+  sheet.append(st);
+  sheet.append(radioGroup('Single finger', 'hand', [['ignore', 'Ignored'], ['draw', 'Draw'], ['scroll', 'Scroll']], () => prefs.finger1, v => { prefs.finger1 = v; savePrefs(); fingerButton(); }));
+  sheet.append(radioGroup('Double finger', 'hand', [['ignore', 'Ignored'], ['scroll', 'Scroll']], () => prefs.finger2, v => { prefs.finger2 = v; savePrefs(); }));
+  const more = el(`<div class="group"><h4><svg><use href="#i-hand"/></svg>More gestures</h4></div>`);
+  more.append(switchRow('Undo', 'Double tap with two fingers', () => prefs.tapUndo, v => { prefs.tapUndo = v; savePrefs(); }));
+  sheet.append(more);
+}
+
+// ---------- settings screen ----------
+function openSettings() {
+  $('settings').hidden = false; window.history.pushState({ settings: 1 }, '');
+  const b = $('setbody'); b.innerHTML = '';
+  const g = (title) => { const x = el(`<div class="group"><h3></h3></div>`); x.querySelector('h3').textContent = title; b.append(x); return x; };
+  const gen = g('General');
+  gen.append(sliderRow('Interface size', 60, 110, () => Math.round(prefs.ui * 100), v => { prefs.ui = v / 100; savePrefs(); }, v => v + '%'));
+  const cvs = g('Canvas');
+  cvs.append(switchRow('Continue from last opened page', null, () => prefs.lastPage, v => { prefs.lastPage = v; savePrefs(); }));
+  cvs.append(switchRow('Keep screen on', 'Screen will stay awake when notes are open', () => prefs.wake, v => { prefs.wake = v; savePrefs(); }));
+  cvs.append(switchRow('Hide all system bars', 'Full screen when notes are open', () => prefs.fullscreen, v => { prefs.fullscreen = v; savePrefs(); }));
+  const link = (label, fn) => { const r = el(`<button class="field" style="width:100%"><span></span><svg><use href="#i-chev"/></svg></button>`); r.querySelector('span').textContent = label; r.onclick = fn; return r; };
+  cvs.append(link('Default template', () => templateSheet(true)));
+  cvs.append(link('Stylus & finger', fingerSheet));
+  const sto = g('Sync & storage');
+  const info = el(`<div class="field"><div>Laptop<small id="set-sync">…</small></div><button class="link">Sync now</button></div>`);
+  info.querySelector('button').onclick = async () => { info.querySelector('small').textContent = 'Syncing…'; await sync(); showSync(); };
+  const showSync = async () => {
+    const left = await syncBadge(), n = (await idb.all()).filter(r => !r.deleted).length;
+    const est = await navigator.storage?.estimate?.().catch(() => null);
+    info.querySelector('small').textContent = `${online ? 'Reachable' : 'Unreachable'} · ${n} notes on this tablet · ${left} waiting to sync` +
+      (est ? ` · ${(est.usage / 1048576).toFixed(1)} MB used` : '');
+  };
+  sto.append(info); showSync();
+  const ab = g('About');
+  ab.append(el(`<div class="field"><div>Ink<small>Offline-first handwriting notes. Notes sync to the notes folder on your own server (INK_ROOT), where Claude can read and edit them.</small></div></div>`));
+}
+function closeSettings() { $('settings').hidden = true; if (!$('home').hidden) renderHome(); }
+$('b-setback').onclick = () => window.history.back();
+$('b-settings').onclick = openSettings;
+addEventListener('resize', () => { if (!$('editor').hidden) layout(); });
+
+// ================= home =================
+const view = { tab: 'folders', folder: null };
+const DAY = 864e5;
+function fmtWhen(t) {
+  const d = new Date(t), now = new Date(), time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+  const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / DAY);
+  if (days === 0) return `Today, ${time}`;
+  if (days === 1) return `Yesterday, ${time}`;
+  if (days < 7) return `${d.toLocaleDateString([], { weekday: 'long' })}, ${time}`;
+  return `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`;
+}
+const fmtLong = t => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+function greeting() {
+  const h = new Date().getHours();
+  $('greet').textContent = h < 5 ? 'Still up' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  const days = Math.ceil((new Date('2026-11-29T09:00:00+05:30') - Date.now()) / DAY);
+  $('subline').textContent = days > 0 ? `${days} days to CAT. One page at a time.` : 'A moment to gather your thoughts.';
+}
+function card({ thumbCls, thumbStyle, when, name, dirty, onOpen, onMore }) {
+  const c = el(`<div class="card"><button class="thumb ${thumbCls}"></button><button class="meta"><div class="when"></div><div class="name"></div></button>
+    <button class="more" aria-label="More"><svg><use href="#i-more"/></svg></button></div>`);
+  const th = c.querySelector('.thumb'); if (thumbStyle) th.setAttribute('style', thumbStyle);
+  c.querySelector('.when').textContent = when;
+  c.querySelector('.name').textContent = name;
+  if (dirty) c.querySelector('.name').insertAdjacentHTML('beforeend', ' <span class="dirty" title="not on the laptop yet">•</span>');
+  th.onclick = onOpen; c.querySelector('.meta').onclick = onOpen;
+  c.querySelector('.more').onclick = e => onMore(e.currentTarget);
+  return c;
+}
+let thumbWork = null;
+async function renderHome() {
+  greeting();
+  const notes = (await idb.all()).filter(r => !r.deleted);
+  // every folder path, plus the parents implied by nested ones
+  const all = new Set([...(await idb.folders()).filter(f => !f.deleted).map(f => f.name), ...notes.map(r => r.f)]);
+  for (const f of [...all]) for (let p = parentOf(f); p; p = parentOf(p)) all.add(p);
+  const folders = [...all].sort();
+  const tabs = $('tabs'), grid = $('grid');
+  tabs.innerHTML = ''; grid.innerHTML = '';
+  if (view.folder && !all.has(view.folder)) view.folder = null;
+  if (view.folder) {
+    tabs.innerHTML = `<div class="crumb"><button class="h" aria-label="Home"><svg><use href="#i-home"/></svg></button></div>`;
+    const crumb = tabs.querySelector('.crumb');
+    crumb.querySelector('.h').onclick = () => { view.folder = null; renderHome(); };
+    const segs = view.folder.split('/');
+    segs.forEach((s, i) => {
+      crumb.append(el(`<svg style="width:18px"><use href="#i-chev"/></svg>`));
+      const path = segs.slice(0, i + 1).join('/'), b = el(`<button></button>`);
+      b.textContent = s; if (i === segs.length - 1) b.className = 'here';
+      b.onclick = () => { view.folder = path; renderHome(); };
+      crumb.append(b);
+    });
+  } else {
+    for (const [id, label] of [['folders', 'Folders'], ['recent', 'Recent']]) {
+      const b = el(`<button class="tab"></button>`); b.classList.toggle('on', view.tab === id); b.textContent = label;
+      b.onclick = () => { view.tab = id; renderHome(); };
+      tabs.append(b);
+    }
+  }
+  const noteCard = r => card({
+    thumbCls: '', thumbStyle: r.thumb ? `background-image:url(${r.thumb})` : '',
+    when: fmtWhen(r.t), name: r.n, dirty: r.dirty,
+    onOpen: () => openEditor(r),
+    onMore: btn => menuAt(btn, [['edit', 'Rename', () => renameNote(r)], ['trash', 'Delete', () => deleteNote(r), true]]),
+  });
+  const byTime = (a, b) => b.t - a.t;
+  const none = () => { grid.innerHTML = '<div class="empty">No notes yet — tap + to start one.</div>'; };
+  const folderCard = f => {
+    const inside = notes.filter(r => r.f === f || r.f.startsWith(f + '/')).sort(byTime);
+    const kids = folders.filter(x => parentOf(x) === f).length, direct = notes.filter(r => r.f === f).length;
+    const items = kids + direct;
+    return card({
+      thumbCls: 'folder', thumbStyle: inside[0]?.thumb ? `--prev:url(${inside[0].thumb})` : '',
+      when: `${items} item${items === 1 ? '' : 's'}`, name: leaf(f),
+      onOpen: () => { view.folder = f; window.history.pushState({ folder: f }, ''); renderHome(); },
+      onMore: btn => menuAt(btn, [['plus', 'New note here', () => newNote(f)],
+        ...(items ? [] : [['trash', 'Delete empty folder', async () => { await idb.putFolder({ name: f, deleted: true, dirty: true }); renderHome(); sync(); }, true]])]),
+    });
+  };
+  if (view.folder) {
+    const subs = folders.filter(f => parentOf(f) === view.folder), mine = notes.filter(r => r.f === view.folder).sort(byTime);
+    subs.forEach(f => grid.append(folderCard(f)));
+    mine.forEach(r => grid.append(noteCard(r)));
+    if (!mine.length && !subs.length) none();
+  } else if (view.tab === 'recent') {
+    notes.sort(byTime).slice(0, 30).forEach(r => grid.append(noteCard(r)));
+    if (!notes.length) none();
+  } else {
+    folders.filter(f => !f.includes('/')).forEach(f => grid.append(folderCard(f)));
+  }
+  // notes synced down from the laptop arrive without thumbnails; draw them lazily
+  clearTimeout(thumbWork);
+  const missing = notes.filter(r => !r.thumb && r.doc.strokes.length);
+  if (missing.length) thumbWork = setTimeout(async () => {
+    for (const r of missing) { r.thumb = thumbURL(r.doc); await idb.put(clean(r)); }
+    renderHome();
+  }, 50);
+}
+$('fab').onclick = () => {
+  const u = UI();
+  openSheet(`<h3>Let's get started</h3><button class="x" aria-label="Close"><svg><use href="#i-x"/></svg></button>
+    <div class="bigbtns"><button class="bigbtn" id="nb-canvas"><svg><use href="#i-canvas"/></svg>Canvas</button>
+    <button class="bigbtn" id="nb-folder"><svg><use href="#i-folder"/></svg>Folder</button></div>`,
+    'newsheet', `right:28px; bottom:${124}px; width:min(690px, calc(100vw / ${u} - 56px));`);
+  sheet.querySelector('.x').onclick = closeSheet;
+  $('nb-canvas').onclick = async () => { closeSheet(); newNote(view.folder || await lastFolder()); };
+  $('nb-folder').onclick = async () => {
+    closeSheet();
+    const known = new Set((await idb.folders()).map(f => f.name));
+    const base = view.folder ? view.folder + '/' : '';
+    const f = await ask(view.folder ? `New folder in ${leaf(view.folder)}` : 'New folder', '', async v => known.has(base + v) ? 'That folder exists' : null);
+    if (f) { await idb.putFolder({ name: base + f, dirty: true }); renderHome(); sync(); }
+  };
+};
+async function lastFolder() {
+  // from the top level, a new canvas goes to the folder he last wrote in
+  const newest = (await idb.all()).filter(r => !r.deleted).sort((a, b) => b.t - a.t)[0];
+  return newest?.f || 'Quant';
+}
+
+// ================= boot =================
+async function boot() {
+  try {
+    const u = JSON.parse(store.get('ink:unsaved') || 'null');
+    if (u) { const have = await idb.get(u.id); if (!have || (have.rev ?? 0) < u.rev || have.t < u.t) await idb.put({ ...u, dirty: true }); }
+  } catch {}
+  store.set('ink:unsaved', null);
+  if (!(await idb.folders()).length)
+    for (const f of DEFAULT_FOLDERS) await idb.putFolder({ name: f, dirty: true });
+  window.history.replaceState({ home: true }, '');
+  await renderHome();
+  syncBadge();
+  // reload / relaunch while a note was open: go straight back into it (back still returns home)
+  const open = store.get('ink:open'), r = open && await idb.get(open);
+  if (r && !r.deleted) openEditor(r);
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+boot().then(sync);
+setInterval(sync, 15000);
+addEventListener('online', sync);
+</script>
+</body>
+</html>

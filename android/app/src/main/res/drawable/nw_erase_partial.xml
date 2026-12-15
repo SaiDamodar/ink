@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:height="24.000000dp" android:width="24.000000dp" android:viewportWidth="24.000000" android:viewportHeight="24.000000">
+  <group>
+    <clip-path android:pathData="M0,0h24v24h-24z"/>
+    <group>
+      <clip-path android:pathData="M0,0h24v24h-24z"/>
+      <path android:fillColor="#00000000" android:pathData="M17.664,2.736C18.015,2.384 18.585,2.384 18.936,2.736L21.264,5.063C21.615,5.414 21.615,5.984 21.264,6.336L17.4,10.199L13.8,6.599L17.664,2.736Z" android:strokeColor="#FF000000" android:strokeWidth="1.500000" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+      <path android:fillColor="#00000000" android:pathData="M13.8,6.599L17.4,10.199L16.236,11.363C15.885,11.714 15.315,11.714 14.964,11.363L12.637,9.036C12.285,8.684 12.285,8.114 12.637,7.763L13.8,6.599Z" android:strokeColor="#FF000000" android:strokeWidth="1.500000" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    </group>
+    <path android:fillColor="#00000000" android:pathData="M12,2.525C6.698,2.525 2.4,6.823 2.4,12.125C2.4,17.427 6.698,21.725 12,21.725" android:strokeColor="#FF000000" android:strokeWidth="1.500000" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:fillColor="#FF000000" android:pathData="M13.842,20.783C14.247,20.698 14.645,20.957 14.731,21.362C14.816,21.767 14.557,22.165 14.152,22.251C13.458,22.398 12.737,22.475 12,22.475C11.586,22.475 11.25,22.139 11.25,21.725C11.25,21.311 11.586,20.975 12,20.975C12.632,20.975 13.248,20.909 13.842,20.783ZM19.424,16.945C19.65,16.598 20.114,16.5 20.461,16.726C20.808,16.951 20.906,17.416 20.681,17.763C19.89,18.977 18.852,20.015 17.638,20.806C17.291,21.031 16.826,20.933 16.601,20.586C16.375,20.239 16.473,19.775 16.82,19.549C17.859,18.873 18.748,17.984 19.424,16.945ZM20.85,12.125C20.85,11.711 21.186,11.375 21.6,11.375C22.014,11.375 22.35,11.711 22.35,12.125C22.35,12.862 22.273,13.583 22.126,14.277C22.04,14.682 21.642,14.941 21.237,14.856C20.832,14.77 20.573,14.372 20.658,13.967C20.784,13.373 20.85,12.757 20.85,12.125Z"/>
+  </group>
+</vector>

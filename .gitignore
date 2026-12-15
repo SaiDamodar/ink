@@ -1,0 +1,24 @@
+# build output
+target/
+build/
+.gradle/
+.kotlin/
+*.apk
+*.aab
+local.properties
+__pycache__/
+.venv/
+
+# secrets and local config: never commit
+*.env
+!*.env.example
+devices.json
+*.jks
+*.keystore
+
+# closed-source vendor libraries/models (not redistributable)
+android/app/src/main/jniLibs/
+*.tflite
+*.hdb
+
+.claude/

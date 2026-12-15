@@ -1,0 +1,16 @@
+# systemd --user unit. Adjust the paths, then:
+#   cp ink-server.service.example ~/.config/systemd/user/ink-server.service
+#   systemctl --user enable --now ink-server
+[Unit]
+Description=Ink notes server
+After=network.target
+
+[Service]
+Environment=INK_ROOT=%h/ink-notes/notes
+Environment=INK_STATIC=%h/ink/web
+ExecStart=%h/ink/server/target/release/ink-server
+Restart=on-failure
+MemoryMax=600M
+
+[Install]
+WantedBy=default.target

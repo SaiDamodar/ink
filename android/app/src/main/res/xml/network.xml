@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ink talks to a server you host yourself, at whatever address you type in Settings > Sync.
+     That is often plain http on a LAN or VPN address, so cleartext is allowed. Prefer https
+     (a reverse proxy or `tailscale serve`) when the server is reachable beyond your own network. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
