@@ -57,7 +57,7 @@ Executed by the foreground app on the main thread; unknown ops answer `{"ok":fal
 `view{page|rect|zoom|fit}` `select{rect,page,view?}` `selection.clear`
 `action{name,...}` on the selection: `delete duplicate copy cut paste group ungroup undo redo flipH flipV straighten toShapes recolor{color} restyle{width,ls,opacity} rotate{deg} zoomToSelection addPage goPage{page} fit fitHeight zoom{zoom} clearSelection`
 `tool{tool:pen|hl|eraser|lasso|hand, color, width, hlColor, hlOpacity, penKind}`
-`pref.set{key,value}` `pref.get{key}` `pref.list` `prefs{set:{k:v}}` - any SharedPreferences key; the stored type wins, so existing getters never break; keys `deviceKey pinSalt pinHash appLock server` are protected. Home re-reads sort/view/foldersTop immediately; other prefs apply on next use.
+`pref.set{key,value}` `pref.get{key}` `pref.list` `prefs{set:{k:v}}` - any SharedPreferences key; the stored type wins, so existing getters never break; keys `deviceKey pinSalt pinHash appLock server serverFallback` are protected. Home re-reads sort/view/foldersTop immediately; other prefs apply on next use.
 `theme{mode:dark|light|system, accent:"#hex", surface:"#hex", dynamic:bool}` (stored as prefs `agent.accent`, `agent.surface`, `agent.dynamic`; `AgentTheme.apply` wraps the Material scheme)
 `library.sort{by:name|modified|created, foldersTop, view:list|grid}` `folder.pin{folder,on}` `folder.color{folder,color}` `tag.color{tag,color}`
 `batch{ops:[...], stop_on_error}` -> ack `data` is the list of acks.

@@ -227,7 +227,7 @@ object AgentControl {
 
     // ------------------------------------------------------------------ prefs
     private val SECRET = setOf("deviceKey", "pinSalt", "pinHash")
-    private val LOCKED = SECRET + setOf("appLock", "server")
+    private val LOCKED = SECRET + setOf("appLock", "server", "serverFallback")
     private fun jsonOf(v: Any?): Any? = when (v) { null -> JSONObject.NULL; is Set<*> -> JSONArray(v.toList()); else -> v }
 
     /** Generic pref write: the stored type wins (so getInt/getBoolean readers never break); a new key takes the JSON value's type. */

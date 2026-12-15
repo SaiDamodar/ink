@@ -55,6 +55,7 @@ fun SettingsScreen(prefs: Prefs, store: Store, onBack: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     var ver by remember { mutableIntStateOf(0) }   // bumped on every change so section summaries re-read the prefs
     var server by remember { mutableStateOf(prefs.server) }
+    var serverFallback by remember { mutableStateOf(prefs.serverFallback) }
     var status by remember { mutableStateOf("") }
     var lockTick by remember { mutableIntStateOf(0) }
     var pinDialog by remember { mutableStateOf(false) }
@@ -151,6 +152,12 @@ fun SettingsScreen(prefs: Prefs, store: Store, onBack: () -> Unit) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text("Laptop address", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 6.dp))
                     GlassField(server, { server = it; prefs.server = it.trim() }, Modifier.fillMaxWidth())
+                }
+            },
+            SItem("serverfallback", "Second address (optional)", null, "server fallback backup url ip host") {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text("Second address (optional)", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 6.dp))
+                    GlassField(serverFallback, { serverFallback = it; prefs.serverFallback = it.trim() }, Modifier.fillMaxWidth())
                 }
             },
             sw("wifionly", "Sync only on Wi-Fi", "Automatic syncing waits for Wi-Fi; Sync now always works", "mobile data cellular", { prefs.wifiOnlySync }, { prefs.wifiOnlySync = it }),

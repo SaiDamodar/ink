@@ -28,7 +28,7 @@ format and the same few endpoints, and it will sync with the same server, the we
 1. **Model**: parse and write the note JSON. Page units: 1000 x 1414 per page, pages stacked. See `Model.kt`.
 2. **Canvas**: draw `strokes` (points with pressure, colour, width, pen or highlighter) and the paper template. Add pen, highlighter,
    eraser, lasso.
-3. **Pairing**: `POST /api/pair/start {device}`, then `POST /api/pair/finish {device, code}` returns a key. Store it in the Keychain
+3. **Pairing**: `POST /api/pair/start {device}`, then `POST /api/pair/finish {code}` returns `{key}`. Store it in the Keychain
    and send `Authorization: Bearer <key>`.
 4. **Sync**: `GET /api/tree`, `GET /api/note`, `PUT /api/note?...&base=<mtime>`, adopt `merged` when returned. Keep a dirty flag and
    the last synced mtime per note. See "Sync" in [ARCHITECTURE.md](ARCHITECTURE.md) and `Sync.kt`.
@@ -54,5 +54,5 @@ cd server && cargo build --release
 INK_ROOT=/tmp/ink-test INK_STATIC=../web INK_ANNOUNCE_FILE=/tmp/ink-code ./target/release/ink-server
 ```
 
-Create notes in the web client at `http://localhost:7790`, pair the iPad (the code appears in `/tmp/ink-code` and in the server
-log), and compare what your client renders with `GET /api/agent/render?f=<folder>&n=<note>&page=0`.
+Create notes in the web client at `http://localhost:7790`, pair the iPad (the code is written to `/tmp/ink-code`;
+without `INK_ANNOUNCE_FILE` it is printed in the server log instead), and compare what your client renders with `GET /api/agent/render?f=<folder>&n=<note>&page=0`.

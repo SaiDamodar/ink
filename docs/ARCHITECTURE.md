@@ -49,6 +49,7 @@ Retries use exponential backoff with jitter. Large files go through `/api/upload
 ## Auth
 
 - Requests from the server's own addresses are trusted (that is how the CLI, MCP server and a local browser work).
+  `X-Forwarded-For` is honoured only from a proxy on the same machine; see [CONFIG.md](CONFIG.md#reaching-the-server-from-the-tablet).
 - Every other request to `/api/*` needs `Authorization: Bearer <device key>`. Keys are issued by pairing with a 6-digit code
   (see [CONFIG.md](CONFIG.md#pairing)) and stored in `devices.json`.
 - Only `/api/version`, `/api/pair/start`, `/api/pair/finish` are public.

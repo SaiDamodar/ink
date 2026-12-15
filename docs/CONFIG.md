@@ -31,15 +31,20 @@ The server speaks plain HTTP on loopback by default. Pick one:
 
 - **Same Wi-Fi, trusted network:** `INK_BIND=0.0.0.0`, app address `http://<computer-ip>:7790`.
 - **VPN (Tailscale, WireGuard, ...):** bind to the VPN address or proxy to loopback; app address is the VPN name or IP.
-- **HTTPS:** any reverse proxy (Caddy, nginx, `tailscale serve`) in front of `127.0.0.1:7790`.
+- **HTTPS:** a reverse proxy (Caddy, nginx, `tailscale serve`) in front of `127.0.0.1:7790`.
+
+**A proxy on the same machine must send `X-Forwarded-For`.** The server trusts callers on its own machine without a key and
+uses that header to see the real caller behind a local proxy. A proxy that does not send it makes every request look local,
+which turns the device key off. Caddy and `tailscale serve` send it by default. nginx needs
+`proxy_set_header X-Forwarded-For $remote_addr;`. The header is ignored when it comes from any other machine.
 
 Do not expose the port to the open internet.
 
 ## App (`android/`)
 
 - **Settings > Sync > Laptop address** (pref `server`, default `http://localhost:7790`): the server URL.
-- Pref `serverFallback` (default empty): optional second address for the same server, tried when the first cannot be reached.
-  Set it from Claude with `ink_set_pref` or add a field for it.
+- **Settings > Sync > Second address** (pref `serverFallback`, default empty): optional second address for the same server,
+  tried when the first cannot be reached. Like `server`, it cannot be changed through the agent channel.
 - Package id `home.sai.ink` and signing are in `android/app/build.gradle.kts`. The release build is signed with the debug key for
   sideloading; use your own keystore for distribution, and never commit it.
 - `android/gradle.properties` has `org.gradle.java.home` set for one Linux distribution. Change or remove it for your JDK 21.

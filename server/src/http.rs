@@ -22,6 +22,15 @@ pub struct Req {
     pub peer: String,
     rd: BufReader<TcpStream>,
 }
+/// Is this caller another machine? X-Forwarded-For is only believed from a proxy on this machine;
+/// a direct caller cannot claim to be local with it.
+pub fn is_remote(peer: &str, xff: Option<&str>, own: &std::collections::HashSet<String>) -> bool {
+    if !own.contains(peer) { return true; }
+    // last entry = the address the local proxy itself saw; earlier entries are whatever the caller sent
+    let ip = xff.filter(|s| !s.is_empty()).unwrap_or(peer).rsplit(',').next().unwrap_or("").trim();
+    !own.contains(ip)
+}
+
 impl Req {
     pub fn h(&self, k: &str) -> Option<&str> { let k = k.to_lowercase(); self.headers.iter().find(|(a, _)| *a == k).map(|(_, v)| v.as_str()) }
     pub fn q(&self, k: &str) -> String { self.query.iter().find(|(a, _)| a == k).map(|(_, v)| v.clone()).unwrap_or_default() }
@@ -49,10 +58,7 @@ impl Req {
         let v: Value = if raw.is_empty() { Value::Object(Map::new()) } else { serde_json::from_slice(&raw)? };
         Ok(v)
     }
-    pub fn remote(&self) -> bool {
-        let ip = self.h("x-forwarded-for").filter(|s| !s.is_empty()).unwrap_or(&self.peer).split(',').next().unwrap_or("").trim().to_string();
-        !own_ips().contains(&ip)
-    }
+    pub fn remote(&self) -> bool { is_remote(&self.peer, self.h("x-forwarded-for"), &own_ips()) }
     pub fn authed(&self) -> bool {
         if !self.path.starts_with("/api/") || PUBLIC.contains(&self.path.as_str()) || !self.remote() { return true; }
         key_valid(&bearer(self.h("authorization")))

@@ -49,6 +49,13 @@ pub fn names() {
     for bad in ["a//b", "../x", "a/../b", "/abs"] { assert!(expect_err(safe_folder(bad)), "accepted folder {:?}", bad); }
     let ips = crate::auth::own_ips();
     assert!(ips.contains("127.0.0.1") && ips.contains("::1"));
+    // who counts as local: a direct caller from elsewhere never does, whatever header it sends
+    use crate::http::is_remote;
+    assert!(!is_remote("127.0.0.1", None, &ips));
+    assert!(is_remote("203.0.113.9", None, &ips));
+    assert!(is_remote("203.0.113.9", Some("127.0.0.1"), &ips));
+    assert!(is_remote("127.0.0.1", Some("203.0.113.9"), &ips));
+    assert!(is_remote("127.0.0.1", Some("127.0.0.1, 203.0.113.9"), &ips));   // caller-sent entry in front of the proxy's
 }
 
 pub fn widths() {
@@ -175,8 +182,13 @@ pub fn audio() {
 
 pub fn device_activity() {
     use crate::auth::*;
-    // needs the optional privacy classifier (INK_FG); without it every frame is treated as private, so skip
-    if !cfg().fg.join("focusguard").exists() { eprintln!("selftest: device_activity skipped (no INK_FG classifier)"); return; }
+    if !cfg().fg.join("focusguard").exists() {
+        // no privacy classifier (INK_FG): the gate must fail closed, so even an ordinary app counts as private
+        let row = write_device_frame("Test Tablet", "com.android.chrome", "notes", "Chrome", now(), b"\xff\xd8\xff\xe0fake-jpeg-bytes").unwrap();
+        assert_eq!(row["private"], true);
+        assert!(Path::new(&format!("{}.private", cfg().recall_root.join(strftime("%Y-%m-%d")).join(row["file"].as_str().unwrap()).display())).exists());
+        return;
+    }
     assert_eq!(device_slug("Xiaomi 2410CRP4CI"), "Xiaomi-2410CRP4CI");
     assert_eq!(device_slug(""), "device");
     record_device_activity("Test Tablet", &[json!({"package": "com.android.chrome", "label": "Chrome", "title": "CAT prep - quant"}), json!({"package": "com.example.private", "label": "Private", "title": "private video"})], None);
